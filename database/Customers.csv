@@ -1,0 +1,92 @@
+﻿CustomerID,CompanyName,ContactName,ContactTitle,Address,City,Region,PostalCode,Country,Phone,Fax
+ALFKI,Công ty TNHH Alfreds Việt Nam,Nguyễn Văn An,Đại diện Bán hàng,Số 57 Đường Nguyễn Trãi,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3833-1001,(024) 3833-1002
+ANATR,Công ty Cổ phần Ana Trujillo,Trần Thị Bích,Chủ sở hữu,Số 222 Đường Lê Lợi,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3822-2001,(028) 3822-2002
+ANTON,Tập đoàn Thương mại Antonio,Lê Hoàng Cường,Quản lý Bán hàng,Số 105 Đường Hùng Vương,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3811-3001,
+AROUT,Công ty XNK Around the Horn,Phạm Minh Dũng,Đại diện Bán hàng,Số 12 Đường Trần Phú,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3844-4001,(0225) 3844-4002
+BERGS,Thương mại Berglunds Việt Nam,Hoàng Thị Em,Quản lý Đặt hàng,Số 88 Đường Lý Tự Trọng,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3855-5001,(0292) 3855-5002
+BLAUS,Siêu thị Blauer See Việt Nam,Đỗ Văn Giang,Chuyên viên Mua hàng,Số 15 Đường Quang Trung,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3866-6001,
+BLONP,Đại lý Blondel Père et Fils,Vũ Thị Hương,Giám đốc Bán hàng,Số 45 Đường Nguyễn Huệ,Huế,Miền Trung,530000,Việt Nam,(0234) 3877-7001,(0234) 3877-7002
+BOLID,Công ty Bólido Comidas Việt Nam,Bùi Văn Hùng,Chủ sở hữu,Số 67 Đường Điện Biên Phủ,Vũng Tàu,Miền Nam,780000,Việt Nam,(0254) 3888-8001,
+BONAP,Cửa hàng Bon app' Việt Nam,Đặng Thị Khoa,Quản lý Chi nhánh,Số 120 Đường Ba Tháng Hai,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3899-9001,(028) 3899-9002
+BOTTM,Tập đoàn Bottom-Dollar Việt Nam,Ngo Văn Long,Chuyên viên Bán hàng,Số 34 Đường Lê Hồng Phong,Biên Hòa,Miền Nam,810000,Việt Nam,(0251) 3810-1001,(0251) 3810-1002
+BSBEV,Công ty Đồ uống B's Drinks,Dương Thị Mai,Đại diện Bán hàng,Số 89 Đường Võ Văn Kiệt,Quy Nhơn,Miền Trung,590000,Việt Nam,(0256) 3811-2001,
+CACTU,Công ty Cactus Comidas Việt Nam,Lý Văn Nam,Chuyên viên Bán hàng,Số 12 Đường Nguyễn Du,Nam Định,Miền Bắc,070000,Việt Nam,(0228) 3812-3001,
+CENTC,Trung tâm Thương mại Centro,Châu Thị Nga,Quản lý Tiếp thị,Số 56 Đường Hoàng Văn Thụ,Thái Nguyên,Miền Bắc,250000,Việt Nam,(0208) 3813-4001,(0208) 3813-4002
+CHOPS,Nhà hàng Chop-suey Chinese,Huỳnh Văn Oánh,Chủ sở hữu,Số 99 Đường Hai Bà Trưng,Thủ Dầu Một,Miền Nam,820000,Việt Nam,(0274) 3814-5001,
+COMMI,Thương mại Comércio Mineiro,Phan Thị Phương,Đại diện Bán hàng,Số 23 Đường Nguyễn Chí Thanh,Buôn Ma Thuột,Tây Nguyên,630000,Việt Nam,(0262) 3815-6001,
+CONSH,Công ty Consolidated Holdings,Trịnh Văn Quân,Đại diện Bán hàng,Số 78 Đường Trần Hưng Đạo,Rạch Giá,Miền Nam,920000,Việt Nam,(0297) 3816-7001,(0297) 3816-7002
+DRACD,Nông sản Drachenblut Delikatessen,Thái Thị Sơn,Quản lý Đặt hàng,Số 14 Đường Phan Chu Trinh,Phan Thiết,Miền Trung,770000,Việt Nam,(0252) 3817-8001,
+DUMON,Cửa hàng Du monde entier,Đoàn Văn Tâm,Chủ sở hữu,Số 88 Đường Lê Đại Hành,Vinh,Miền Trung,430000,Việt Nam,(0238) 3818-9001,
+EASTC,Công ty Eastern Connection,Vương Thị Uyên,Đại diện Bán hàng,Số 33 Đường Hoàng Hoa Thám,Lạng Sơn,Miền Bắc,240000,Việt Nam,(0205) 3819-0001,(0205) 3819-0002
+ERNSH,Tập đoàn Ernst Handel Việt Nam,Lương Văn Vinh,Quản lý Bán hàng,Số 101 Đường Nguyễn Văn Cừ,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3820-1001,(028) 3820-1002
+FAMIA,Cửa hàng Familia Arquibaldo,Tạ Thị Xuân,Quản lý Tiếp thị,Số 44 Đường Cách Mạng Tháng 8,Đà Lạt,Tây Nguyên,660000,Việt Nam,(0263) 3821-2001,
+FISSA,Công ty FISSA Fabrica Việt Nam,Nghiêm Văn Yên,Giám đốc Bán hàng,Số 66 Đường Đinh Tiên Hoàng,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3822-3001,(024) 3822-3002
+FOLIG,Cửa hàng Folies gourmandes,Cao Thị Ánh,Quản lý Trợ lý,Số 18 Đường Nguyễn Trãi,Thanh Hóa,Miền Bắc,400000,Việt Nam,(0237) 3823-4001,(0237) 3823-4002
+FOLKO,Công ty Folk och fä HB,Tô Văn Bình,Đại diện Bán hàng,Số 90 Đường Phạm Ngũ Lão,Hải Dương,Miền Bắc,030000,Việt Nam,(0220) 3824-5001,
+FRANK,Đại lý Frankenversand Việt Nam,Mai Thị Cúc,Quản lý Tiếp thị,Số 123 Đường Nguyễn Lương Bằng,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3825-6001,
+FRANR,Công ty France restauration,Hà Văn Đạt,Quản lý Đặt hàng,Số 55 Đường Nguyễn Thị Minh Khai,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3826-7001,(028) 3826-7002
+FRANS,Cửa hàng Franchi S.P.A.,Tạ Văn Lộc,Đại diện Bán hàng,Số 77 Đường Bến Nghé,Huế,Miền Trung,530000,Việt Nam,(0234) 3827-8001,
+FURIB,Công ty Furia Bacalhau e Frutos,Hồ Thị Yến,Quản lý Bán hàng,Số 31 Đường Nguyễn Văn Linh,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3828-9001,
+GALED,Phòng tranh Galería del gastrónomo,Lâm Văn Khánh,Chuyên viên Bán hàng,Số 82 Đường Kim Mã,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3829-0001,
+GODOS,Cửa hàng Godos Cocina Típica,Trịnh Thị Loan,Đại diện Bán hàng,Số 19 Đường Pasteur,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3830-1001,
+GOURL,Công ty Gourmet Lanchonetes,Đào Văn Minh,Đại diện Bán hàng,Số 40 Đường Hoàng Diệu,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3831-2001,
+GREAL,Thương mại Great Lakes Food Market,Vũ Thị Nguyệt,Đại diện Bán hàng,Số 95 Đường Phan Đăng Lưu,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3832-3001,
+GROSR,Nhà hàng GROSELLA-Restaurante,Bùi Văn Phong,Chủ sở hữu,Số 14 Đường Nguyễn Thông,Vũng Tàu,Miền Nam,780000,Việt Nam,(0254) 3833-4001,
+HANAR,Thực phẩm Hanari Carnes,Châu Thị Quý,Chủ sở hữu,Số 67 Đường Trần Phú,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3834-5001,
+HILAA,Cửa hàng HILARION-Abastos,Đặng Văn Sơn,Đại diện Bán hàng,Số 102 Đường Lê Văn Sỹ,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3835-6001,(028) 3835-6002
+HUNGC,Nhà hàng Hungry Coyote Import,Dương Thị Trang,Giám đốc Bán hàng,Số 23 Đường Nguyễn Trường Tộ,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3836-7001,(024) 3836-7002
+HUNGO,Cửa hàng Hungry Owl All-Night,Đỗ Văn Uy,Chủ sở hữu,Số 50 Đường Lý Thường Kiệt,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3837-8001,(0292) 3837-8002
+ISLAT,Công ty Island Trading Việt Nam,Hoàng Thị Vân,Đại diện Bán hàng,Số 11 Đường Ngô Quyền,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3838-9001,
+KOENE,Cửa hàng Königlich Essen,Huỳnh Văn Xuân,Đại diện Bán hàng,Số 76 Đường Nguyễn Bỉnh Khiêm,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3839-0001,
+LACOR,Công ty La corne d'abondance,Lê Thị Bích,Đại diện Bán hàng,Số 38 Đường Tôn Đức Thắng,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3840-1001,(024) 3840-1002
+LAMAI,Cửa hàng La maison d'Asie,Lý Văn Cường,Quản lý Bán hàng,Số 62 Đường Võ Thị Sáu,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3841-2001,(0236) 3841-2002
+LAUGB,Thực phẩm Laughing Bacchus Wine,Ngo Thị Dung,Đại diện Bán hàng,Số 84 Đường Nguyễn Thái Học,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3842-3001,
+LAZYK,Cửa hàng Lazy K Kountry Store,Nguyễn Văn Em,Đại diện Bán hàng,Số 15 Đường Trần Hưng Đạo,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3843-4001,(0258) 3843-4002
+LEHMS,Cửa hàng Lehmanns Marktstand,Phạm Thị Giang,Đại diện Bán hàng,Số 29 Đường Bùi Thị Xuân,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3844-5001,(024) 3844-5002
+LETSS,Cửa hàng Let's Stop N Shop,Phan Văn Hùng,Chủ sở hữu,Số 91 Đường Lê Thánh Tôn,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3845-6001,
+LILAS,Siêu thị LILA-Supermercado,Trần Thị Hương,Quản lý Bán hàng,Số 47 Đường Xô Viết Nghệ Tĩnh,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3846-7001,(0292) 3846-7002
+LINOD,Thực phẩm LINO-Delicateses,Trịnh Văn Khánh,Chủ sở hữu,Số 103 Đường Trường Chinh,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3847-8001,(0236) 3847-8002
+LONEP,Cửa hàng Lonesome Pine Restaurant,Vũ Thị Lan,Đại diện Bán hàng,Số 52 Đường Châu Văn Liêm,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3848-9001,(028) 3848-9002
+MAGAA,Cửa hàng Magazzini Alimentari,Bùi Văn Minh,Quản lý Bán hàng,Số 18 Đường An Dương Vương,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3849-0001,
+MAISD,Cửa hàng Maison Dewey,Cao Thị Nam,Đại diện Bán hàng,Số 73 Đường Nguyễn Văn Trỗi,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3850-1001,(024) 3850-1002
+MEREP,Cửa hàng Mère Paillarde,Đào Văn Oánh,Quản lý Tiếp thị,Số 36 Đường Điện Biên Phủ,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3851-2001,(028) 3851-2002
+MORGK,Cửa hàng Morgenstern Gesundkost,Đặng Thị Phương,Đại diện Bán hàng,Số 61 Đường Hoàng Diệu,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3852-3001,
+NORTS,Công ty North/South Trading,Dương Văn Quân,Đại diện Bán hàng,Số 14 Đường Lê Hồng Phong,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3853-4001,(0236) 3853-4002
+OCEAN,Thương mại Océano Atlántico,Đỗ Thị Sơn,Quản lý Bán hàng,Số 80 Đường Nguyễn Công Trứ,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3854-5001,
+OLDWO,Cửa hàng Old World Delicatessen,Hoàng Văn Tâm,Đại diện Bán hàng,Số 25 Đường Phạm Văn Đồng,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3855-6001,
+OTTIK,Cửa hàng Ottilies Spezialitäten,Huỳnh Thị Uyên,Quản lý Bán hàng,Số 94 Đường Lê Duẩn,Huế,Miền Trung,530000,Việt Nam,(0234) 3856-7001,
+PARIS,Cửa hàng Paris spécialités,Lê Văn Vinh,Chuyên viên Mua hàng,Số 41 Đường Nguyễn Tri Phương,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3857-8001,(028) 3857-8002
+PERIC,Cửa hàng Pericles Comidas Clásicas,Lý Thị Xuân,Đại diện Bán hàng,Số 68 Đường Trần Phú,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3858-9001,
+PICCO,Cửa hàng Piccolo mondo,Ngo Văn Yên,Giám đốc Bán hàng,Số 12 Đường Hùng Vương,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3859-0001,(0292) 3859-0002
+PRINI,Cửa hàng Princesa Isabel Vinhos,Nguyễn Thị Ánh,Đại diện Bán hàng,Số 37 Đường Nguyễn Thị Minh Khai,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3860-1001,
+QUEDE,Cửa hàng Que Delícia Việt Nam,Phạm Văn Bình,Giám đốc Kế toán,Số 83 Đường Pasteur,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3861-2001,
+QUEEN,Siêu thị Queen Cozinha Việt Nam,Phan Thị Cúc,Quản lý Bán hàng,Số 106 Đường Tây Sơn,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3862-3001,(024) 3862-3002
+QUICK,Chuỗi QUICK-Stop Việt Nam,Trần Văn Đạt,Quản lý Mua hàng,Số 59 Đường Lê Lợi,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3863-4001,(028) 3863-4002
+RANCH,Trang trại Rancho Grande,Trịnh Thị Em,Đại diện Bán hàng,Số 21 Đường Nguyễn Văn Cừ,Buôn Ma Thuột,Tây Nguyên,630000,Việt Nam,(0262) 3864-5001,
+RATTC,Thương mại Rattlesnake Restaurant,Vũ Văn Giang,Quản lý Trợ lý,Số 75 Đường Trần Hưng Đạo,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3865-6001,(0225) 3865-6002
+REGGC,Cửa hàng Reggiani Informatica,Bùi Thị Hương,Đại diện Bán hàng,Số 43 Đường Võ Văn Ngân,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3866-7001,
+RICAR,Cửa hàng Ricardo Adocicados,Cao Văn Hùng,Quản lý Bán hàng,Số 98 Đường Nguyễn Ái Quốc,Biên Hòa,Miền Nam,810000,Việt Nam,(0251) 3867-8001,
+RICSU,Cửa hàng Richter Supermarkt,Đào Thị Khoa,Đại diện Bán hàng,Số 32 Đường Trần Phú,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3868-9001,
+ROMEY,Cửa hàng Romero y tomillo,Đặng Văn Long,Quản lý Đặt hàng,Số 64 Đường Kim Mã,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3869-0001,
+SANTG,Thực phẩm Santé Épicerie,Dương Thị Mai,Quản lý Tiếp thị,Số 16 Đường Nguyễn Văn Linh,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3870-1001,
+SAVEA,Chuỗi Save-a-lot Markets,Đỗ Văn Nam,Đại diện Bán hàng,Số 87 Đường Lê Duẩn,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3871-2001,
+SEVES,Cửa hàng Seven Seas Imports,Hoàng Thị Nga,Đại diện Bán hàng,Số 28 Đường Hùng Vương,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3872-3001,
+SIMOB,Cửa hàng Simons spezialitäten,Huỳnh Văn Oánh,Chủ sở hữu,Số 51 Đường Nguyễn Trãi,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3873-4001,
+SPECD,Cửa hàng Spécialités du monde,Lê Thị Phương,Quản lý Bán hàng,Số 79 Đường Lý Tự Trọng,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3874-5001,(028) 3874-5002
+SPLIR,Cửa hàng Split Rail Beer & Ale,Lý Văn Quân,Đại diện Bán hàng,Số 104 Đường Quang Trung,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3875-6001,
+SUPRD,Cửa hàng Suprêmes délices,Ngo Thị Sơn,Quản lý Tiếp thị,Số 35 Đường Hoàng Hoa Thám,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3876-7001,(0225) 3876-7002
+THEBI,Nhà hàng The Big Cheese,Nguyễn Văn Tâm,Chủ sở hữu,Số 60 Đường Nguyễn Văn Cừ,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3877-8001,
+THECR,Cửa hàng The Cracker Shack,Phạm Thị Uyên,Đại diện Bán hàng,Số 17 Đường Trần Hưng Đạo,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3878-9001,(028) 3878-9002
+TOMSP,Cửa hàng Toms Spezialitäten,Phan Văn Vinh,Quản lý Bán hàng,Số 92 Đường Lê Hồng Phong,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3879-0001,
+TORTU,Cửa hàng Tortuga Agrícola,Trần Thị Xuân,Chủ sở hữu,Số 48 Đường Pasteur,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3880-1001,
+TRADH,Thương mại Tradição Hipermercados,Trịnh Văn Yên,Đại diện Bán hàng,Số 71 Đường Võ Văn Kiệt,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3881-2001,
+TRAIH,Cửa hàng Trail's Head Gourmet,Vũ Thị Ánh,Đại diện Bán hàng,Số 26 Đường Nguyễn Thị Minh Khai,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3882-3001,(0258) 3882-3002
+VAFFE,Cửa hàng Vaffeljernet,Bùi Văn Bình,Quản lý Bán hàng,Số 85 Đường Điện Biên Phủ,Hải Phòng,Miền Bắc,180000,Việt Nam,(0225) 3883-4001,
+VICTE,Cửa hàng Victuailles en stock,Cao Thị Cúc,Đại diện Bán hàng,Số 39 Đường Lê Duẩn,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3884-5001,(024) 3884-5002
+VINET,Công ty TNHH VINET Việt Nam,Đào Văn Đạt,Quản lý Kế toán,Số 31 Đường Nguyễn Trãi,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3885-6001,(028) 3885-6002
+WANDK,Cửa hàng Die Wandernde Einsiedelei,Đặng Thị Em,Đại diện Bán hàng,Số 63 Đường Bùi Thị Xuân,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3886-7001,
+WARTH,Cửa hàng Wartian Herkku,Dương Văn Giang,Quản lý Bán hàng,Số 108 Đường Nguyễn Văn Linh,Cần Thơ,Miền Nam,900000,Việt Nam,(0292) 3887-8001,
+WELLI,Cửa hàng Wellington Importadora,Đỗ Thị Hương,Đại diện Bán hàng,Số 54 Đường Trần Phú,Nha Trang,Miền Trung,650000,Việt Nam,(0258) 3888-9001,
+WHITC,Cửa hàng White Clover Markets,Hoàng Văn Hùng,Chủ sở hữu,Số 97 Đường Nguyễn Bỉnh Khiêm,TP. Hồ Chí Minh,Miền Nam,700000,Việt Nam,(028) 3889-0001,(028) 3889-0002
+WILMK,Cửa hàng Wilman Kala,Huỳnh Thị Khoa,Trợ lý Bán hàng,Số 22 Đường Ngô Quyền,Hà Nội,Miền Bắc,100000,Việt Nam,(024) 3890-1001,
+WOLZA,Cửa hàng Wolski Zajazd,Lê Văn Long,Chủ sở hữu,Số 74 Đường Lê Thánh Tôn,Đà Nẵng,Miền Trung,550000,Việt Nam,(0236) 3891-2001,
