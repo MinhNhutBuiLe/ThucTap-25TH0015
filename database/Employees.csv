@@ -1,0 +1,10 @@
+EmployeeID,LastName,FirstName,Title,TitleOfCourtesy,BirthDate,HireDate,Address,City,Region,PostalCode,Country,HomePhone,Extension,Photo,Notes,ReportsTo,PhotoPath
+1,Davolio,Nancy,Đại diện Bán hàng,Bà,'12/08/1968','05/01/1992',Số 507 Đường Nguyễn Trãi,Hà Nội,Miền Bắc,'100000',Việt Nam,'(024) 3833-1001','5467',,Tốt nghiệp cử nhân tâm lý học.,,http://accweb/emp1.bmp
+2,Fuller,Andrew,Phó Chủ tịch Bán hàng,Ông,'02/19/1952','08/14/1992',Số 908 Đường Lê Lợi,TP. Hồ Chí Minh,Miền Nam,'700000',Việt Nam,'(028) 3833-1002','3457',,Tiến sĩ Thương mại quốc tế.,,http://accweb/emp2.bmp
+3,Leverling,Janet,Đại diện Bán hàng,Bà,'08/30/1963','04/01/1992',Số 722 Đường Hùng Vương,Đà Nẵng,Miền Trung,'550000',Việt Nam,'(0236) 3833-1003','3355',,Cử nhân Quản trị Kinh doanh.,2,http://accweb/emp3.bmp
+4,Peacock,Margaret,Đại diện Bán hàng,Bà,'09/19/1937','05/03/1993',Số 411 Đường Trần Phú,Hải Phòng,Miền Bắc,'180000',Việt Nam,'(0225) 3833-1004','5176',,Cử nhân Mỹ thuật.,2,http://accweb/emp4.bmp
+5,Buchanan,Steven,Quản lý Bán hàng,Ông,'03/04/1955','10/17/1993',Số 14 Đường Lý Tự Trọng,Cần Thơ,Miền Nam,'900000',Việt Nam,'(0292) 3833-1005','3453',,Tốt nghiệp ngành Tiếng Anh.,,http://accweb/emp5.bmp
+6,Suyama,Michael,Đại diện Bán hàng,Ông,'07/02/1963','10/17/1993',Số 89 Đường Ngô Quyền,Hải Phòng,Miền Bắc,'180000',Việt Nam,'(0225) 3833-1006','428',,Tốt nghiệp ngành Ngôn ngữ.,2,http://accweb/emp6.bmp
+7,King,Robert,Đại diện Bán hàng,Ông,'05/29/1960','01/02/1994',Số 12 Đường Bến Nghé,Huế,Miền Trung,'530000',Việt Nam,'(0234) 3833-1007','465',,Cử nhân Ngữ văn.,2,http://accweb/emp7.bmp
+8,Callahan,Laura,Phối hợp Bán hàng,Cô,'01/09/1958','03/05/1994',Số 47 Đường Cách Mạng Tháng 8,TP. Hồ Chí Minh,Miền Nam,'700000',Việt Nam,'(028) 3833-1008','2344',,Cử nhân Tâm lý học.,2,http://accweb/emp8.bmp
+9,Dodsworth,Anne,Đại diện Bán hàng,Cô,'01/27/1966','11/15/1994',Số 7 Đường Điện Biên Phủ,Hà Nội,Miền Bắc,'100000',Việt Nam,'(024) 3833-1009','452',,Cử nhân Tiếng Anh.,5,http://accweb/emp9.bmp
