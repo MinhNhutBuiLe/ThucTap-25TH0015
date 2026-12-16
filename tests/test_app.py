@@ -257,14 +257,29 @@ def test_first_manager_setup_cannot_be_repeated(clients):
 
 def test_assistant_reports_missing_provider_configuration(clients, monkeypatch):
     manager, _ = clients
-    monkeypatch.delenv("AI_CLOUD_API_KEY", raising=False)
-    monkeypatch.delenv("AI_CLOUD_MODEL", raising=False)
+    monkeypatch.setenv("AI_CLOUD_API_KEY", "")
+    monkeypatch.setenv("AI_CLOUD_MODEL", "gemini-2.5-flash")
+    config = manager.get("/api/assistant-config")
+    assert config.status_code == 200
+    assert config.json()["cloud_enabled"] is False
+    assert config.json()["cloud_model"] == "gemini-2.5-flash"
     response = manager.post(
         "/api/assistant",
         json={"provider": "cloud", "task": "sales_overview"},
     )
     assert response.status_code == 503
     assert "AI_CLOUD_API_KEY" in response.json()["detail"]
+
+
+def test_cloud_client_defaults_to_google_gemini_endpoint(monkeypatch):
+    monkeypatch.setenv("AI_CLOUD_API_KEY", "test-key")
+    monkeypatch.setenv("AI_CLOUD_MODEL", "gemini-2.5-flash")
+    monkeypatch.delenv("AI_CLOUD_BASE_URL", raising=False)
+
+    client, model = main_module.build_ai_client("cloud")
+
+    assert str(client.base_url) == "https://generativelanguage.googleapis.com/v1beta/openai/"
+    assert model == "gemini-2.5-flash"
 
 
 def test_local_ai_does_not_fall_back_to_cloud(clients, monkeypatch):

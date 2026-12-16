@@ -134,9 +134,9 @@
         <section id="view-assistant" class="view">
           <div class="section-intro"><div><h2>Trợ lý AI</h2><p class="muted">Hỏi về sản phẩm, khách hàng và số liệu bán hàng.</p></div><span class="ai-badge">✦ Chỉ đọc dữ liệu</span></div>
           <article class="panel chat-panel">
-            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Local AI có thể tra cứu dữ liệu bán hàng được phân quyền. Cloud AI chỉ phân tích số liệu tổng hợp theo mẫu có sẵn.</p></div></div>
+            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Local AI có thể tra cứu dữ liệu bán hàng được phân quyền. Gemini chỉ phân tích số liệu tổng hợp theo mẫu có sẵn.</p></div></div>
             <form id="chat-form" class="chat-form">
-              <select id="ai-provider" aria-label="Chọn AI"><option value="local">Local AI · Ollama</option><option value="cloud">Cloud AI · chỉ số liệu tổng hợp</option></select>
+              <select id="ai-provider" aria-label="Chọn AI"><option value="local">Local AI · Ollama</option><option value="cloud">Gemini · chỉ số liệu tổng hợp</option></select>
               <select id="cloud-task" aria-label="Chọn nội dung phân tích" hidden>
                 <option value="sales_overview">Tổng quan bán hàng</option>
                 <option value="yearly_trend">Xu hướng doanh thu theo năm</option>
@@ -145,8 +145,8 @@
               <input name="message" placeholder="Ví dụ: Sản phẩm nào sắp hết hàng?" maxlength="4000" required autocomplete="off">
               <button class="button primary" aria-label="Gửi tin nhắn">Gửi <span>↑</span></button>
             </form>
-            <p id="ai-mode-note" class="chat-disclaimer">Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Cloud nếu Local AI lỗi.</p>
-            <p class="chat-disclaimer">Cloud chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp; không gửi tên, liên hệ, nội dung đơn hàng hoặc lịch sử chat.</p>
+            <p id="ai-mode-note" class="chat-disclaimer">Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Gemini nếu Local AI lỗi.</p>
+            <p class="chat-disclaimer">Gemini chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp; không gửi tên, liên hệ, nội dung đơn hàng hoặc lịch sử chat.</p>
           </article>
         </section>
       </main>

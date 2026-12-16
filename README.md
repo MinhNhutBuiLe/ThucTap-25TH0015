@@ -67,11 +67,11 @@ DATABASE_URL=mssql+pyodbc://qlbh_app:change-this-password@localhost/QLBH_ThucHan
 
 Nếu dùng instance như `SQLEXPRESS`, thay `localhost` bằng `localhost%5CSQLEXPRESS`. Mật khẩu có ký tự đặc biệt trong URL cần được URL-encode. `TrustServerCertificate=yes` phù hợp cho phát triển cục bộ; triển khai thực tế nên cấu hình chứng chỉ TLS hợp lệ. Không đưa `.env` chứa thông tin xác thực lên GitHub; file này đã được gitignore.
 
-### 4. (Tùy chọn) Local AI và Cloud AI
+### 4. (Tùy chọn) Local AI và Gemini
 
-Để dùng Local AI, cài Ollama theo hướng dẫn tại [ollama.com/download](https://ollama.com/download), chạy `ollama pull qwen2.5:7b` và đảm bảo Ollama đang chạy tại URL cấu hình trong `.env`. Nếu model hoặc URL khác, sửa `AI_LOCAL_MODEL`/`AI_LOCAL_BASE_URL`.
+Để dùng Local AI, cài Ollama theo hướng dẫn tại [ollama.com/download](https://ollama.com/download), chạy `ollama pull qwen2.5:3b` và đảm bảo Ollama đang chạy tại URL cấu hình trong `.env`. Nếu model hoặc URL khác, sửa `AI_LOCAL_MODEL`/`AI_LOCAL_BASE_URL`.
 
-Cloud AI không bắt buộc. Điền `AI_CLOUD_BASE_URL`, `AI_CLOUD_API_KEY`, `AI_CLOUD_MODEL` nếu muốn bật. Cloud chỉ nhận yêu cầu phân tích cố định và số liệu tổng hợp khi người dùng chủ động chọn; không gửi thông tin định danh, dữ liệu chi tiết hoặc lịch sử chat.
+Gemini API là tùy chọn. Cấu hình mẫu đã đặt endpoint tương thích OpenAI của Google và model `gemini-2.5-flash`; `AI_CLOUD_API_KEY` được để trống nên Gemini chưa được bật. Khi sẵn sàng, tạo API key trong Google AI Studio rồi tự điền vào biến này trong `.env`. Gemini chỉ nhận yêu cầu phân tích cố định và số liệu tổng hợp khi người dùng chủ động chọn; không gửi thông tin định danh, dữ liệu chi tiết hoặc lịch sử chat.
 
 ### 5. Khởi chạy
 

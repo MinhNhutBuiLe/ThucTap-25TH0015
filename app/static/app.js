@@ -441,7 +441,7 @@ $("#chat-form").addEventListener("submit", async (event) => {
     : $("#cloud-task").selectedOptions[0].textContent;
   if (provider === "local" && !message) return;
   if (provider === "cloud" && !window.confirm(
-    "Cloud AI chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp, không nhận lịch sử chat hay dữ liệu khách hàng/đơn hàng chi tiết. Tiếp tục?",
+    "Gemini chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp, không nhận lịch sử chat hay dữ liệu khách hàng/đơn hàng chi tiết. Tiếp tục?",
   )) return;
   const history = provider === "local" ? chatHistory.slice(-8) : [];
   addChatMessage("user", message);
@@ -473,8 +473,8 @@ function updateAiMode() {
   input.hidden = cloud;
   input.required = !cloud;
   $("#ai-mode-note").textContent = cloud
-    ? "Cloud chỉ phân tích mẫu tổng hợp đã ẩn danh; câu hỏi tự do và lịch sử chat không được gửi."
-    : "Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Cloud nếu Local AI lỗi.";
+    ? "Gemini chỉ phân tích mẫu tổng hợp đã ẩn danh; câu hỏi tự do và lịch sử chat không được gửi."
+    : "Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Gemini nếu Local AI lỗi.";
 }
 $("#ai-provider").addEventListener("change", updateAiMode);
 

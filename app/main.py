@@ -1245,12 +1245,15 @@ def build_ai_client(provider: Literal["local", "cloud"]) -> tuple[Any, str]:
     if not api_key or not model:
         raise HTTPException(
             status_code=503,
-            detail="Cloud AI chưa được cấu hình: cần AI_CLOUD_API_KEY và AI_CLOUD_MODEL.",
+            detail="Gemini chưa được cấu hình: cần AI_CLOUD_API_KEY và AI_CLOUD_MODEL.",
         )
     return (
         OpenAI(
             api_key=api_key,
-            base_url=os.getenv("AI_CLOUD_BASE_URL", "https://api.openai.com/v1"),
+            base_url=os.getenv(
+                "AI_CLOUD_BASE_URL",
+                "https://generativelanguage.googleapis.com/v1beta/openai/",
+            ),
         ),
         model,
     )
@@ -1265,7 +1268,7 @@ def assistant(
             if not payload.task:
                 raise HTTPException(
                     status_code=422,
-                    detail="Cloud AI chỉ hỗ trợ các mẫu phân tích tổng hợp có sẵn.",
+                    detail="Gemini chỉ hỗ trợ các mẫu phân tích tổng hợp có sẵn.",
                 )
             client, model = build_ai_client("cloud")
             aggregate = cloud_aggregate(user)
