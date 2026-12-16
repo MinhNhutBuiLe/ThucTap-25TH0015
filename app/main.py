@@ -26,7 +26,7 @@ load_dotenv(ROOT / ".env")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
-    raise RuntimeError("Set DATABASE_URL to a MySQL connection string before starting the app.")
+    raise RuntimeError("Set DATABASE_URL to a SQL Server connection string before starting the app.")
 ENGINE: Engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SESSION_COOKIE = "qlbh_session"
 SESSION_HOURS = 12
@@ -122,6 +122,7 @@ TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "Territories": ("TerritoryID", "TerritoryDescription", "RegionID"),
     "EmployeeTerritories": ("EmployeeID", "TerritoryID"),
 }
+BINARY_COLUMNS = {"Photo", "Picture"}
 
 
 class DBRow(dict[str, Any]):
@@ -178,6 +179,45 @@ class DBConnection:
     def execute(self, sql: str, parameters: Any = ()) -> DBResult:
         statement, values = self._statement(sql, parameters)
         return DBResult(self._connection.execute(statement, values))
+
+
+def top_clause(limit: int) -> str:
+    return f"TOP ({limit}) " if ENGINE.dialect.name == "mssql" else ""
+
+
+def limit_suffix(limit: int) -> str:
+    return "" if ENGINE.dialect.name == "mssql" else f" LIMIT {limit}"
+
+
+def text_cast(identifier: str) -> str:
+    data_type = "NVARCHAR(MAX)" if ENGINE.dialect.name == "mssql" else "TEXT"
+    return f"CAST({quote_identifier(identifier)} AS {data_type})"
+
+
+def nullable_value(value: Any) -> Any:
+    return None if value is None or value == "" else value
+
+
+def generated_id(result: DBResult, key: str) -> int:
+    if ENGINE.dialect.name == "mssql":
+        row = result.fetchone()
+        if row is None:
+            raise RuntimeError(f"SQL Server did not return generated {key}.")
+        return int(row[0])
+    if result.lastrowid is None:
+        raise RuntimeError(f"Database did not return generated {key}.")
+    return int(result.lastrowid)
+
+
+def returning_identity(sql: str, column: str) -> str:
+    if ENGINE.dialect.name == "mssql":
+        return sql.replace(
+            " VALUES",
+            f" OUTPUT INSERTED.{quote_identifier(column)} VALUES",
+            1,
+        )
+    return sql
+
 
 if ENGINE.dialect.name == "sqlite":
     @event.listens_for(ENGINE, "connect")
@@ -265,9 +305,9 @@ def validate_business_schema(connection: Connection) -> None:
     missing_tables = sorted(set(TABLE_COLUMNS) - existing_tables)
     if missing_tables:
         raise RuntimeError(
-            "MySQL database is missing QLBH tables: "
+            "SQL Server database is missing QLBH tables: "
             + ", ".join(missing_tables)
-            + ". Create/import the QLBH schema before starting the app."
+            + ". Import the QLBH schema before starting the app."
         )
 
     errors = []
@@ -287,46 +327,56 @@ def validate_business_schema(connection: Connection) -> None:
         raise RuntimeError(
             "QLBH database schema does not match the app: "
             + "; ".join(errors)
-            + ". Check the imported MySQL schema."
+            + ". Check the imported SQL Server schema."
         )
 
 
 def create_app_tables(connection: DBConnection) -> None:
-    mysql = ENGINE.dialect.name == "mysql"
-    id_definition = (
-        "INTEGER PRIMARY KEY AUTO_INCREMENT"
-        if mysql
-        else "INTEGER PRIMARY KEY AUTOINCREMENT"
-    )
-    username_definition = (
-        "VARCHAR(80) COLLATE utf8mb4_unicode_ci"
-        if mysql
-        else "TEXT COLLATE NOCASE"
-    )
-    suffix = (
-        " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-        if mysql
-        else ""
-    )
+    if ENGINE.dialect.name == "mssql":
+        connection.execute(
+            """IF OBJECT_ID(N'dbo.users', N'U') IS NULL
+               CREATE TABLE dbo.users (
+                   id INT IDENTITY(1,1) PRIMARY KEY,
+                   username NVARCHAR(80) NOT NULL UNIQUE,
+                   full_name NVARCHAR(120) NOT NULL,
+                   role NVARCHAR(16) NOT NULL CHECK (role IN ('employee', 'manager')),
+                   employee_id INT NULL,
+                   password_hash NVARCHAR(200) NOT NULL,
+                   created_at DATETIME2 NOT NULL,
+                   FOREIGN KEY (employee_id) REFERENCES dbo.Employees(EmployeeID)
+                       ON DELETE SET NULL
+               )"""
+        )
+        connection.execute(
+            """IF OBJECT_ID(N'dbo.sessions', N'U') IS NULL
+               CREATE TABLE dbo.sessions (
+                   token_hash VARCHAR(64) PRIMARY KEY,
+                   user_id INT NOT NULL,
+                   expires_at DATETIME2 NOT NULL,
+                   FOREIGN KEY (user_id) REFERENCES dbo.users(id) ON DELETE CASCADE
+               )"""
+        )
+        return
+
     connection.execute(
-        f"""CREATE TABLE IF NOT EXISTS users (
-            id {id_definition},
-            username {username_definition} NOT NULL UNIQUE,
+        """CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT COLLATE NOCASE NOT NULL UNIQUE,
             full_name VARCHAR(120) NOT NULL,
             role VARCHAR(16) NOT NULL CHECK (role IN ('employee', 'manager')),
             employee_id INTEGER,
             password_hash VARCHAR(200) NOT NULL,
             created_at DATETIME NOT NULL,
             FOREIGN KEY (employee_id) REFERENCES Employees(EmployeeID) ON DELETE SET NULL
-        ){suffix}"""
+        )"""
     )
     connection.execute(
-        f"""CREATE TABLE IF NOT EXISTS sessions (
+        """CREATE TABLE IF NOT EXISTS sessions (
             token_hash VARCHAR(64) PRIMARY KEY,
             user_id INTEGER NOT NULL,
             expires_at DATETIME NOT NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        ){suffix}"""
+        )"""
     )
 
 
@@ -417,7 +467,10 @@ def home() -> FileResponse:
 @app.get("/api/setup-status")
 def setup_status() -> dict[str, bool]:
     with database() as connection:
-        exists = connection.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+        exists = connection.execute(
+            f"SELECT {top_clause(1)}1 FROM users"
+            + ("" if ENGINE.dialect.name == "mssql" else " LIMIT 1")
+        ).fetchone()
     return {"needs_manager_setup": exists is None}
 
 
@@ -426,11 +479,19 @@ def setup_manager(payload: SetupInput, response: Response) -> dict[str, Any]:
     if len(payload.password) < 10:
         raise HTTPException(status_code=422, detail="Mật khẩu cần tối thiểu 10 ký tự.")
     with database() as connection:
-        if connection.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+        exists = connection.execute(
+            f"SELECT {top_clause(1)}1 FROM users"
+            + ("" if ENGINE.dialect.name == "mssql" else " LIMIT 1")
+        ).fetchone()
+        if exists:
             raise HTTPException(status_code=409, detail="Tài khoản quản lý đã được thiết lập.")
-        cursor = connection.execute(
+        sql = returning_identity(
             """INSERT INTO users (username, full_name, role, password_hash, created_at)
                VALUES (?, ?, 'manager', ?, ?)""",
+            "id",
+        )
+        cursor = connection.execute(
+            sql,
             (
                 payload.username.strip(),
                 payload.full_name.strip(),
@@ -438,8 +499,9 @@ def setup_manager(payload: SetupInput, response: Response) -> dict[str, Any]:
                 utc_now().isoformat(sep=" "),
             ),
         )
+        user_id = generated_id(cursor, "user id")
         user = connection.execute(
-            "SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)
+            "SELECT * FROM users WHERE id = ?", (user_id,)
         ).fetchone()
         token = secrets.token_urlsafe(32)
         connection.execute(
@@ -548,9 +610,13 @@ def create_account(
             ).fetchone():
                 raise HTTPException(status_code=422, detail="Không tìm thấy mã nhân viên.")
         try:
-            cursor = connection.execute(
+            sql = returning_identity(
                 """INSERT INTO users (username, full_name, role, employee_id, password_hash, created_at)
                    VALUES (?, ?, ?, ?, ?, ?)""",
+                "id",
+            )
+            cursor = connection.execute(
+                sql,
                 (
                     payload.username.strip(),
                     payload.full_name.strip(),
@@ -564,7 +630,7 @@ def create_account(
             raise HTTPException(status_code=409, detail="Tên đăng nhập đã tồn tại.") from exc
         row = connection.execute(
             "SELECT id, username, full_name, role, employee_id FROM users WHERE id = ?",
-            (cursor.lastrowid,),
+            (generated_id(cursor, "user id"),),
         ).fetchone()
     return row_to_dict(row)
 
@@ -602,14 +668,18 @@ def list_table_rows(
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
     employee_table_access(table, user)
     columns = TABLE_COLUMNS[table]
-    query = f"SELECT * FROM {quote_identifier(table)}"
+    list_columns = tuple(column for column in columns if column not in BINARY_COLUMNS)
+    query = (
+        f"SELECT {', '.join(quote_identifier(column) for column in list_columns)} "
+        f"FROM {quote_identifier(table)}"
+    )
     clauses: list[str] = []
     parameters: list[Any] = []
     if q.strip():
         clauses.append("(" + " OR ".join(
-            f"CAST({quote_identifier(column)} AS CHAR) LIKE ?" for column in columns
+            f"{text_cast(column)} LIKE ?" for column in list_columns
         ) + ")")
-        parameters.extend([f"%{q.strip()}%"] * len(columns))
+        parameters.extend([f"%{q.strip()}%"] * len(list_columns))
     if table == "Orders" and user["role"] == "employee":
         if not user["employee_id"]:
             raise HTTPException(status_code=403, detail="Tài khoản chưa gắn với hồ sơ nhân viên.")
@@ -623,21 +693,29 @@ def list_table_rows(
             count_query += " WHERE " + " AND ".join(clauses)
         count = connection.execute(count_query, parameters).fetchone()[0]
         ordering = (
-            '"OrderDate" DESC, "OrderID" DESC'
+            f"{quote_identifier('OrderDate')} DESC, "
+            f"{quote_identifier('OrderID')} DESC"
             if table == "Orders"
             else ", ".join(
                 quote_identifier(key)
                 for key in (PRIMARY_KEYS[table] or columns)
             )
         )
-        rows = connection.execute(
-            query + " ORDER BY " + ordering + " LIMIT ? OFFSET ?",
-            [*parameters, min(max(limit, 1), 200), max(offset, 0)],
-        ).fetchall()
+        page_size = min(max(limit, 1), 200)
+        if ENGINE.dialect.name == "mssql":
+            page_query = (
+                query + " ORDER BY " + ordering
+                + " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
+            )
+            page_parameters = [*parameters, max(offset, 0), page_size]
+        else:
+            page_query = query + " ORDER BY " + ordering + " LIMIT ? OFFSET ?"
+            page_parameters = [*parameters, page_size, max(offset, 0)]
+        rows = connection.execute(page_query, page_parameters).fetchall()
         table_info = serialize_table(table, connection)
         return {
             "table": table_info,
-            "columns": list(columns),
+            "columns": list(list_columns),
             "rows": [row_to_dict(row) for row in rows],
             "total": count,
         }
@@ -659,26 +737,46 @@ def create_table_row(
     for key in REQUIRED_FIELDS[table]:
         if values.get(key) in (None, ""):
             raise HTTPException(status_code=422, detail=f"Trường {key} là bắt buộc.")
+    identity_key = (
+        INTEGER_KEYS.get(table)
+        if ENGINE.dialect.name == "mssql"
+        and table in {"Employees", "Categories", "Shippers", "Suppliers", "Orders", "Products"}
+        else None
+    )
     for key in PRIMARY_KEYS[table]:
-        if values.get(key) in (None, "") and table in INTEGER_KEYS and key == INTEGER_KEYS[table]:
+        if key == identity_key:
+            if values.get(key) not in (None, ""):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Mã {key} được SQL Server tự động tạo.",
+                )
+            values.pop(key, None)
+        elif values.get(key) in (None, "") and table in INTEGER_KEYS and key == INTEGER_KEYS[table]:
             with database() as connection:
                 values[key] = next_integer_id(connection, table, key)
         elif values.get(key) in (None, ""):
             raise HTTPException(status_code=422, detail=f"Thiếu khóa chính {key}.")
     if table == "Customers" and len(str(values["CustomerID"])) > 5:
         raise HTTPException(status_code=422, detail="Mã khách hàng tối đa 5 ký tự.")
-    all_values = {column: values.get(column) or None for column in columns}
+    all_values = {
+        column: nullable_value(values.get(column))
+        for column in columns
+        if column != identity_key
+    }
     keys = list(all_values)
     sql = (
         f"INSERT INTO {quote_identifier(table)} "
         f"({', '.join(quote_identifier(key) for key in keys)}) "
         f"VALUES ({', '.join('?' for _ in keys)})"
     )
+    sql = returning_identity(sql, identity_key) if identity_key else sql
     with database() as connection:
         try:
-            connection.execute(sql, [all_values[key] for key in keys])
+            result = connection.execute(sql, [all_values[key] for key in keys])
         except IntegrityError as exc:
             raise HTTPException(status_code=409, detail=f"Không thể lưu bản ghi: {exc}") from exc
+        if identity_key:
+            all_values[identity_key] = generated_id(result, identity_key)
     return all_values
 
 
@@ -715,7 +813,7 @@ def update_table_row(
         try:
             cursor = connection.execute(
                 f"UPDATE {quote_identifier(table)} SET {assignments} WHERE {where}",
-                [*(value or None for value in values.values()),
+                [*(nullable_value(value) for value in values.values()),
                  *(payload.primary_key[key] for key in key_columns)],
             )
         except IntegrityError as exc:
@@ -774,27 +872,40 @@ def create_order(
         ).fetchone()
         if not customer:
             raise HTTPException(status_code=422, detail="Không tìm thấy khách hàng.")
-        order_id = next_integer_id(connection, "Orders", "OrderID")
         employee_id = user["employee_id"]
-        connection.execute(
-            """INSERT INTO Orders
-               (OrderID, CustomerID, EmployeeID, OrderDate, RequiredDate, ShippedDate,
-                ShipVia, Freight, ShipName, ShipAddress, ShipCity, ShipRegion,
-                ShipPostalCode, ShipCountry)
-               VALUES (?, ?, ?, ?, ?, NULL, NULL, '0', ?, ?, ?, ?, ?, ?)""",
-            (
-                order_id, payload.customer_id, employee_id, date.today().isoformat(),
-                (date.today() + timedelta(days=7)).isoformat(), customer["CompanyName"],
-                customer["Address"], customer["City"], customer["Region"],
-                customer["PostalCode"], customer["Country"],
-            ),
+        order_values = (
+            payload.customer_id, employee_id, date.today().isoformat(),
+            (date.today() + timedelta(days=7)).isoformat(), customer["CompanyName"],
+            customer["Address"], customer["City"], customer["Region"],
+            customer["PostalCode"], customer["Country"],
         )
+        if ENGINE.dialect.name == "mssql":
+            order_sql = returning_identity(
+                """INSERT INTO Orders
+                   (CustomerID, EmployeeID, OrderDate, RequiredDate, ShippedDate,
+                    ShipVia, Freight, ShipName, ShipAddress, ShipCity, ShipRegion,
+                    ShipPostalCode, ShipCountry)
+                   VALUES (?, ?, ?, ?, NULL, NULL, '0', ?, ?, ?, ?, ?, ?)""",
+                "OrderID",
+            )
+            result = connection.execute(order_sql, order_values)
+            order_id = generated_id(result, "OrderID")
+        else:
+            order_id = next_integer_id(connection, "Orders", "OrderID")
+            connection.execute(
+                """INSERT INTO Orders
+                   (OrderID, CustomerID, EmployeeID, OrderDate, RequiredDate, ShippedDate,
+                    ShipVia, Freight, ShipName, ShipAddress, ShipCity, ShipRegion,
+                    ShipPostalCode, ShipCountry)
+                   VALUES (?, ?, ?, ?, ?, NULL, NULL, '0', ?, ?, ?, ?, ?, ?)""",
+                (order_id, *order_values),
+            )
         total = Decimal("0")
         for item in payload.items:
             product = connection.execute(
                 f"SELECT * FROM Products WHERE {quote_identifier('ProductID')} = ? "
                 f"AND {quote_identifier('Discontinued')} != ?",
-                (item.product_id, "1"),
+                (item.product_id, 1),
             ).fetchone()
             if not product:
                 raise HTTPException(status_code=422, detail=f"Sản phẩm {item.product_id} không tồn tại hoặc đã ngừng bán.")
@@ -829,7 +940,7 @@ def revenue_expression(alias: str = "details") -> str:
 
 
 def year_expression() -> str:
-    if ENGINE.dialect.name == "mysql":
+    if ENGINE.dialect.name == "mssql":
         return "YEAR(OrderDate)"
     return "strftime('%Y', OrderDate)"
 
@@ -864,11 +975,11 @@ def dashboard(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
             orders_params = (user["employee_id"],)
         counts["orders"] = connection.execute(orders_query, orders_params).fetchone()[0]
         low_stock = connection.execute(
-            """SELECT ProductID, ProductName, UnitsInStock, ReorderLevel
+            f"""SELECT {top_clause(8)}ProductID, ProductName, UnitsInStock, ReorderLevel
                FROM Products
                WHERE CAST(UnitsInStock AS DECIMAL(18, 4)) <= CAST(ReorderLevel AS DECIMAL(18, 4))
-                 AND Discontinued != '1'
-               ORDER BY CAST(UnitsInStock AS DECIMAL(18, 4)) LIMIT 8"""
+                 AND Discontinued != 1
+               ORDER BY CAST(UnitsInStock AS DECIMAL(18, 4)){limit_suffix(8)}"""
         ).fetchall()
         result: dict[str, Any] = {
             "counts": counts,
@@ -902,15 +1013,17 @@ def reports(_: dict[str, Any] = Depends(require_manager)) -> dict[str, Any]:
                 GROUP BY {year} ORDER BY year"""
         ).fetchall()
         top_products = connection.execute(
-            f"""SELECT Products.ProductName, SUM({revenue}) AS revenue,
+            f"""SELECT {top_clause(10)}Products.ProductName, SUM({revenue}) AS revenue,
                        SUM(CAST(details.Quantity AS DECIMAL(18, 4))) AS quantity
                 FROM {order_details} details
                 JOIN Products ON Products.ProductID = details.ProductID
-                GROUP BY Products.ProductID ORDER BY revenue DESC LIMIT 10"""
+                GROUP BY Products.ProductID, Products.ProductName
+                ORDER BY revenue DESC{limit_suffix(10)}"""
         ).fetchall()
         city_customers = connection.execute(
-            """SELECT City, COUNT(*) AS customers FROM Customers
-               WHERE City IS NOT NULL GROUP BY City ORDER BY customers DESC LIMIT 10"""
+            f"""SELECT {top_clause(10)}City, COUNT(*) AS customers FROM Customers
+               WHERE City IS NOT NULL GROUP BY City
+               ORDER BY customers DESC{limit_suffix(10)}"""
         ).fetchall()
         return {
             **totals,
@@ -978,21 +1091,21 @@ def execute_assistant_tool(
         if name == "search_products":
             pattern = f"%{query}%"
             rows = connection.execute(
-                """SELECT ProductID, ProductName, UnitPrice, UnitsInStock, Discontinued
+                f"""SELECT {top_clause(10)}ProductID, ProductName, UnitPrice, UnitsInStock, Discontinued
                    FROM Products WHERE ProductName LIKE ?
-                   ORDER BY ProductName LIMIT 10""",
+                   ORDER BY ProductName{limit_suffix(10)}""",
                 (pattern,),
             ).fetchall()
             return {"products": [row_to_dict(row) for row in rows]}
         if name == "search_customers":
             pattern = f"%{query}%"
             rows = connection.execute(
-                """SELECT CustomerID, CompanyName, ContactName, City, Phone
+                f"""SELECT {top_clause(10)}CustomerID, CompanyName, ContactName, City, Phone
                    FROM Customers
                    WHERE CompanyName LIKE ?
                       OR ContactName LIKE ?
                       OR City LIKE ?
-                   ORDER BY CompanyName LIMIT 10""",
+                   ORDER BY CompanyName{limit_suffix(10)}""",
                 (pattern, pattern, pattern),
             ).fetchall()
             return {"customers": [row_to_dict(row) for row in rows]}
@@ -1001,12 +1114,13 @@ def execute_assistant_tool(
                 return {"error": "Tài khoản chưa gắn với hồ sơ nhân viên."}
             order_details = quote_identifier("Order Details")
             rows = connection.execute(
-                f"""SELECT Orders.OrderID, Orders.OrderDate, Customers.CompanyName,
+                f"""SELECT {top_clause(10)}Orders.OrderID, Orders.OrderDate, Customers.CompanyName,
                            COALESCE(SUM({revenue_expression("details")}), 0) AS total
                     FROM Orders LEFT JOIN Customers ON Customers.CustomerID = Orders.CustomerID
                     LEFT JOIN {order_details} details ON details.OrderID = Orders.OrderID
                     WHERE Orders.EmployeeID = ?
-                    GROUP BY Orders.OrderID ORDER BY Orders.OrderDate DESC LIMIT 10""",
+                    GROUP BY Orders.OrderID, Orders.OrderDate, Customers.CompanyName
+                    ORDER BY Orders.OrderDate DESC{limit_suffix(10)}""",
                 (user["employee_id"],),
             ).fetchall()
             return {"orders": [row_to_dict(row) for row in rows]}
@@ -1022,10 +1136,11 @@ def execute_assistant_tool(
                     GROUP BY {year} ORDER BY year"""
             ).fetchall()
             products = connection.execute(
-                f"""SELECT Products.ProductName, SUM({revenue}) AS revenue
+                f"""SELECT {top_clause(5)}Products.ProductName, SUM({revenue}) AS revenue
                     FROM {order_details} details
                     JOIN Products ON Products.ProductID = details.ProductID
-                    GROUP BY Products.ProductID ORDER BY revenue DESC LIMIT 5"""
+                    GROUP BY Products.ProductID, Products.ProductName
+                    ORDER BY revenue DESC{limit_suffix(5)}"""
             ).fetchall()
             return {
                 **totals,

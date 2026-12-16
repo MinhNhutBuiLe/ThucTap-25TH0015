@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 TEST_DIRECTORY = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEST_DIRECTORY.name) / 'test.sqlite3'}"
 
+import app.main as main_module  # noqa: E402
+
 from app.main import (  # noqa: E402
     ENGINE,
     FOREIGN_KEYS,
@@ -112,6 +114,49 @@ def test_app_reads_existing_database_data_without_csv_import(clients):
         for table in manager.get("/api/tables").json()
     }
     assert table_keys["Region"] == []
+
+
+def test_binary_image_columns_are_excluded_from_table_responses(clients):
+    manager, _ = clients
+    with ENGINE.begin() as connection:
+        connection.exec_driver_sql(
+            "UPDATE Employees SET Photo = ? WHERE EmployeeID = ?", (b"\xff\x00", "1")
+        )
+        connection.exec_driver_sql(
+            "UPDATE Categories SET Picture = ? WHERE CategoryID = ?", (b"\x00\xff", "1")
+        )
+
+    employees = manager.get("/api/tables/Employees?q=Test").json()
+    categories = manager.get("/api/tables/Categories").json()
+    assert "Photo" not in employees["columns"]
+    assert "Photo" not in employees["rows"][0]
+    assert "Picture" not in categories["columns"]
+    assert "Picture" not in categories["rows"][0]
+
+
+def test_sqlserver_dialect_generates_sqlserver_schema_and_queries(monkeypatch):
+    from sqlalchemy.dialects import mssql
+
+    monkeypatch.setattr(main_module, "ENGINE", SimpleNamespace(dialect=mssql.dialect()))
+    assert main_module.quote_identifier("Order Details") == "[Order Details]"
+    assert main_module.top_clause(10) == "TOP (10) "
+    assert main_module.limit_suffix(10) == ""
+    assert main_module.text_cast("Notes") == "CAST([Notes] AS NVARCHAR(MAX))"
+    assert main_module.nullable_value(0) == 0
+    assert "OUTPUT INSERTED.id VALUES" in main_module.returning_identity(
+        "INSERT INTO [dbo].[users] ([username]) VALUES (?)", "id"
+    )
+
+    class CaptureConnection:
+        statements = []
+
+        def execute(self, sql, parameters=()):
+            self.statements.append(sql)
+
+    connection = CaptureConnection()
+    main_module.create_app_tables(connection)
+    assert any("IDENTITY(1,1)" in statement for statement in connection.statements)
+    assert any("DATETIME2" in statement for statement in connection.statements)
 
 
 def test_tables_without_primary_keys_are_not_updated_or_deleted(clients):

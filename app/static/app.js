@@ -144,7 +144,7 @@ function renderTable(container, data, options = {}) {
   const actions = canEdit ? "<th>Thao tác</th>" : "";
   const header = columns.map((col) => `<th>${escapeHtml(labelFor(col))}</th>`).join("");
   const body = rows.map((row) => {
-    const cells = columns.map((column) => `<td title="${escapeHtml(row[column])}">${escapeHtml(row[column] || "—")}</td>`).join("");
+    const cells = columns.map((column) => `<td title="${escapeHtml(row[column])}">${escapeHtml(row[column] ?? "—")}</td>`).join("");
     const key = escapeHtml(JSON.stringify(row));
     const actionsHtml = canEdit
       ? `<td><button class="table-action" data-action="edit" data-row="${key}">Sửa</button><button class="table-action danger" data-action="delete" data-row="${key}">Xóa</button></td>`
@@ -194,7 +194,7 @@ async function prepareOrderForm() {
   $("#order-customer").innerHTML = `<option value="">Chọn khách hàng</option>` + customers.rows.map((row) =>
     `<option value="${escapeHtml(row.CustomerID)}">${escapeHtml(row.CompanyName)} (${escapeHtml(row.CustomerID)})</option>`,
   ).join("");
-  const available = products.rows.filter((row) => row.Discontinued !== "1" && Number(row.UnitsInStock || 0) > 0);
+  const available = products.rows.filter((row) => Number(row.Discontinued) !== 1 && Number(row.UnitsInStock || 0) > 0);
   $("#order-items").innerHTML = "";
   addOrderItem(available);
   $("#order-form").dataset.products = JSON.stringify(available);
