@@ -9,11 +9,65 @@ from fastapi.testclient import TestClient
 TEST_DIRECTORY = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEST_DIRECTORY.name) / 'test.sqlite3'}"
 
-from app.main import app  # noqa: E402
+from app.main import (  # noqa: E402
+    ENGINE,
+    FOREIGN_KEYS,
+    PRIMARY_KEYS,
+    TABLE_COLUMNS,
+    app,
+    quote_identifier,
+)
+
+
+def create_test_schema():
+    with ENGINE.begin() as connection:
+        for table, columns in TABLE_COLUMNS.items():
+            definitions = [f"{quote_identifier(column)} TEXT" for column in columns]
+            if PRIMARY_KEYS[table]:
+                key = ", ".join(quote_identifier(column) for column in PRIMARY_KEYS[table])
+                definitions.append(f"PRIMARY KEY ({key})")
+            for (child_table, column), (parent_table, parent_column) in FOREIGN_KEYS.items():
+                if child_table == table:
+                    definitions.append(
+                        f"FOREIGN KEY ({quote_identifier(column)}) "
+                        f"REFERENCES {quote_identifier(parent_table)}"
+                        f"({quote_identifier(parent_column)})"
+                    )
+            connection.exec_driver_sql(
+                f"CREATE TABLE {quote_identifier(table)} ({', '.join(definitions)})"
+            )
+
+        connection.exec_driver_sql(
+            """INSERT INTO Employees (EmployeeID, LastName, FirstName)
+               VALUES ('1', 'Test', 'Employee')"""
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO Categories (CategoryID, CategoryName)
+               VALUES ('1', 'Đồ uống')"""
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO Customers (CustomerID, CompanyName, City)
+               VALUES ('VINET', 'Vins et alcools Chevalier', 'Reims')"""
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO Products
+               (ProductID, ProductName, CategoryID, UnitPrice, UnitsInStock,
+                UnitsOnOrder, ReorderLevel, Discontinued)
+               VALUES ('1', 'Chai', '1', '18', '39', '0', '10', '0')"""
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO Orders (OrderID, CustomerID, EmployeeID, OrderDate)
+               VALUES ('10248', 'VINET', '1', '1996-07-04')"""
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO "Order Details" (OrderID, ProductID, UnitPrice, Quantity, Discount)
+               VALUES ('10248', '1', '18', '1', '0')"""
+        )
 
 
 @pytest.fixture(scope="module")
 def clients():
+    create_test_schema()
     manager = TestClient(app)
     manager.__enter__()
     setup = manager.post(
@@ -49,10 +103,35 @@ def clients():
     TEST_DIRECTORY.cleanup()
 
 
-def test_csv_data_is_imported_once(clients):
+def test_app_reads_existing_database_data_without_csv_import(clients):
     manager, _ = clients
-    assert manager.get("/api/tables/Products").json()["total"] == 77
-    assert manager.get("/api/tables/Orders").json()["total"] == 830
+    assert manager.get("/api/tables/Products").json()["total"] == 1
+    assert manager.get("/api/tables/Orders").json()["total"] == 1
+    table_keys = {
+        table["name"]: table["primary_key"]
+        for table in manager.get("/api/tables").json()
+    }
+    assert table_keys["Region"] == []
+
+
+def test_tables_without_primary_keys_are_not_updated_or_deleted(clients):
+    manager, _ = clients
+    created = manager.post(
+        "/api/tables/Region",
+        json={"values": {"RegionID": "1", "RegionDescription": "Vùng thử nghiệm"}},
+    )
+    assert created.status_code == 201
+    update = manager.put(
+        "/api/tables/Region",
+        json={"primary_key": {"RegionID": "1"}, "values": {"RegionDescription": "Đã sửa"}},
+    )
+    assert update.status_code == 409
+    delete = manager.request(
+        "DELETE",
+        "/api/tables/Region",
+        json={"primary_key": {"RegionID": "1"}, "values": {}},
+    )
+    assert delete.status_code == 409
 
 
 def test_employee_can_read_allowed_data_but_not_manage_or_report(clients):
@@ -76,9 +155,9 @@ def test_employee_creates_an_order_and_stock_is_decremented(clients):
     assert response.status_code == 201, response.text
     assert response.json()["total"] == 36
     products = employee.get("/api/tables/Products?q=Chai").json()["rows"]
-    assert products[0]["UnitsInStock"] == 37
+    assert int(products[0]["UnitsInStock"]) == 37
     own_orders = employee.get("/api/tables/Orders").json()["rows"]
-    assert any(row["OrderID"] == response.json()["order_id"] for row in own_orders)
+    assert any(str(row["OrderID"]) == str(response.json()["order_id"]) for row in own_orders)
 
 
 def test_manager_can_create_update_and_delete_business_data(clients):
@@ -114,7 +193,7 @@ def test_manager_delete_respects_relationships_and_can_view_reports(clients):
     assert response.status_code == 409
     reports = manager.get("/api/reports")
     assert reports.status_code == 200
-    assert reports.json()["orders"] >= 830
+    assert reports.json()["orders"] >= 1
     assert any(row["year"] == "1996" for row in reports.json()["yearly"])
 
 

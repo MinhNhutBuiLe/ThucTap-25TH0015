@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import csv
 import hashlib
 import hmac
 import json
@@ -17,14 +16,13 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
-CSV_DIR = ROOT / "database"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
@@ -42,11 +40,11 @@ PRIMARY_KEYS: dict[str, tuple[str, ...]] = {
     "Orders": ("OrderID",),
     "Products": ("ProductID",),
     "Order Details": ("OrderID", "ProductID"),
-    "CustomerCustomerDemo": ("CustomerID", "CustomerTypeID"),
-    "CustomerDemographics": ("CustomerTypeID",),
-    "Region": ("RegionID",),
-    "Territories": ("TerritoryID",),
-    "EmployeeTerritories": ("EmployeeID", "TerritoryID"),
+    "CustomerCustomerDemo": (),
+    "CustomerDemographics": (),
+    "Region": (),
+    "Territories": (),
+    "EmployeeTerritories": (),
 }
 INTEGER_KEYS = {
     "Employees": "EmployeeID",
@@ -91,20 +89,39 @@ REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "EmployeeTerritories": ("EmployeeID", "TerritoryID"),
 }
 EMPLOYEE_TABLES = {"Customers", "Products", "Orders"}
-TABLE_COLUMNS: dict[str, tuple[str, ...]] = {}
-TABLE_CREATION_ORDER = (
-    "Employees", "Categories", "Customers", "Shippers", "Suppliers", "Orders",
-    "Products", "Order Details", "CustomerDemographics", "CustomerCustomerDemo",
-    "Region", "Territories", "EmployeeTerritories",
-)
-DATE_COLUMNS = {"BirthDate", "HireDate", "OrderDate", "RequiredDate", "ShippedDate"}
-INTEGER_COLUMNS = {
-    "EmployeeID", "ReportsTo", "CategoryID", "ShipperID", "SupplierID", "OrderID",
-    "ProductID", "ShipVia", "UnitsInStock", "UnitsOnOrder", "ReorderLevel",
-    "Quantity", "RegionID",
+TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "Employees": (
+        "EmployeeID", "LastName", "FirstName", "Title", "TitleOfCourtesy",
+        "BirthDate", "HireDate", "Address", "City", "Region", "PostalCode",
+        "Country", "HomePhone", "Extension", "Photo", "Notes", "ReportsTo",
+        "PhotoPath",
+    ),
+    "Categories": ("CategoryID", "CategoryName", "Description", "Picture"),
+    "Customers": (
+        "CustomerID", "CompanyName", "ContactName", "ContactTitle", "Address",
+        "City", "Region", "PostalCode", "Country", "Phone", "Fax",
+    ),
+    "Shippers": ("ShipperID", "CompanyName", "Phone"),
+    "Suppliers": (
+        "SupplierID", "CompanyName", "ContactName", "ContactTitle", "Address",
+        "City", "Region", "PostalCode", "Country", "Phone", "Fax", "HomePage",
+    ),
+    "Orders": (
+        "OrderID", "CustomerID", "EmployeeID", "OrderDate", "RequiredDate",
+        "ShippedDate", "ShipVia", "Freight", "ShipName", "ShipAddress",
+        "ShipCity", "ShipRegion", "ShipPostalCode", "ShipCountry",
+    ),
+    "Products": (
+        "ProductID", "ProductName", "SupplierID", "CategoryID", "QuantityPerUnit",
+        "UnitPrice", "UnitsInStock", "UnitsOnOrder", "ReorderLevel", "Discontinued",
+    ),
+    "Order Details": ("OrderID", "ProductID", "UnitPrice", "Quantity", "Discount"),
+    "CustomerCustomerDemo": ("CustomerID", "CustomerTypeID"),
+    "CustomerDemographics": ("CustomerTypeID", "CustomerDesc"),
+    "Region": ("RegionID", "RegionDescription"),
+    "Territories": ("TerritoryID", "TerritoryDescription", "RegionID"),
+    "EmployeeTerritories": ("EmployeeID", "TerritoryID"),
 }
-DECIMAL_COLUMNS = {"UnitPrice", "Freight", "Discount"}
-STRING_KEY_COLUMNS = {"CustomerID", "TerritoryID", "CustomerTypeID"}
 
 
 class DBRow(dict[str, Any]):
@@ -135,6 +152,10 @@ class DBConnection:
     def __init__(self, connection: Connection):
         self._connection = connection
 
+    @property
+    def sqlalchemy_connection(self) -> Connection:
+        return self._connection
+
     @staticmethod
     def _statement(sql: str, values: Any) -> tuple[Any, dict[str, Any] | list[dict[str, Any]]]:
         names: list[str] = []
@@ -158,11 +179,6 @@ class DBConnection:
         statement, values = self._statement(sql, parameters)
         return DBResult(self._connection.execute(statement, values))
 
-    def executemany(self, sql: str, rows: list[list[Any]]) -> DBResult:
-        statement, values = self._statement(sql, rows)
-        return DBResult(self._connection.execute(statement, values))
-
-
 if ENGINE.dialect.name == "sqlite":
     @event.listens_for(ENGINE, "connect")
     def _enable_sqlite_foreign_keys(connection: Any, _: Any) -> None:
@@ -171,7 +187,8 @@ if ENGINE.dialect.name == "sqlite":
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     with database() as connection:
-        create_database_tables(connection)
+        validate_business_schema(connection.sqlalchemy_connection)
+        create_app_tables(connection)
     yield
 
 
@@ -242,85 +259,39 @@ def database() -> Iterator[DBConnection]:
             raise
 
 
-def _column_type(table: str, column: str) -> str:
-    if column in DATE_COLUMNS:
-        return "DATE"
-    if column in INTEGER_COLUMNS:
-        return "INTEGER"
-    if column in DECIMAL_COLUMNS:
-        return "DECIMAL(18, 4)"
-    if column in STRING_KEY_COLUMNS:
-        return "VARCHAR(191)"
-    if column in PRIMARY_KEYS.get(table, ()):
-        return "VARCHAR(191)"
-    if column in {"Picture", "Photo"}:
-        return "LONGTEXT" if ENGINE.dialect.name == "mysql" else "TEXT"
-    return "TEXT"
+def validate_business_schema(connection: Connection) -> None:
+    inspector = inspect(connection)
+    existing_tables = set(inspector.get_table_names())
+    missing_tables = sorted(set(TABLE_COLUMNS) - existing_tables)
+    if missing_tables:
+        raise RuntimeError(
+            "MySQL database is missing QLBH tables: "
+            + ", ".join(missing_tables)
+            + ". Create/import the QLBH schema before starting the app."
+        )
 
-
-def _normalize_csv_value(column: str, value: str | None) -> Any:
-    normalized = normalize_csv_value(value)
-    if normalized is None or column not in DATE_COLUMNS:
-        return normalized
-    for date_format in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y"):
-        try:
-            return datetime.strptime(normalized, date_format).date().isoformat()
-        except ValueError:
-            pass
-    raise ValueError(f"Unrecognized date value for {column}: {normalized}")
-
-
-def normalize_csv_value(value: str | None) -> str | None:
-    if value is None or value == "":
-        return None
-    value = value.strip()
-    if len(value) >= 2 and value.startswith("'") and value.endswith("'"):
-        value = value[1:-1].replace("''", "'")
-    return value or None
-
-
-def create_database_tables(connection: DBConnection) -> None:
-    for path in sorted(CSV_DIR.glob("*.csv")):
-        with path.open(encoding="utf-8-sig", newline="") as file:
-            reader = csv.reader(file)
-            columns = tuple(next(reader))
-        table = path.stem
-        if not columns:
-            raise RuntimeError(f"CSV has no header: {path.name}")
-        TABLE_COLUMNS[table] = columns
-
-    ordered_tables = [
-        table for table in TABLE_CREATION_ORDER if table in TABLE_COLUMNS
-    ] + [
-        table for table in TABLE_COLUMNS if table not in TABLE_CREATION_ORDER
-    ]
-    for table in ordered_tables:
-        columns = TABLE_COLUMNS[table]
-        definitions = [
-            f"{quote_identifier(column)} {_column_type(table, column)}"
-            for column in columns
-        ]
-        for (child_table, column), reference in FOREIGN_KEYS.items():
-            if child_table != table:
-                continue
-            parent, parent_column = reference
-            definitions.append(
-                f"FOREIGN KEY ({quote_identifier(column)}) "
-                f"REFERENCES {quote_identifier(parent)}({quote_identifier(parent_column)}) "
-                "ON DELETE RESTRICT"
+    errors = []
+    for table, expected_columns in TABLE_COLUMNS.items():
+        existing_columns = {
+            column["name"] for column in inspector.get_columns(table)
+        }
+        missing_columns = set(expected_columns) - existing_columns
+        if missing_columns:
+            errors.append(f"{table}: {', '.join(sorted(missing_columns))}")
+        primary_key = tuple(inspector.get_pk_constraint(table).get("constrained_columns") or ())
+        if PRIMARY_KEYS[table] and set(primary_key) != set(PRIMARY_KEYS[table]):
+            errors.append(
+                f"{table}: expected primary key ({', '.join(PRIMARY_KEYS[table])})"
             )
-        key_columns = ", ".join(quote_identifier(column) for column in PRIMARY_KEYS[table])
-        definitions.append(f"PRIMARY KEY ({key_columns})")
-        suffix = (
-            " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            if ENGINE.dialect.name == "mysql"
-            else ""
-        )
-        connection.execute(
-            f"CREATE TABLE IF NOT EXISTS {quote_identifier(table)} "
-            f"({', '.join(definitions)}){suffix}"
+    if errors:
+        raise RuntimeError(
+            "QLBH database schema does not match the app: "
+            + "; ".join(errors)
+            + ". Check the imported MySQL schema."
         )
 
+
+def create_app_tables(connection: DBConnection) -> None:
     mysql = ENGINE.dialect.name == "mysql"
     id_definition = (
         "INTEGER PRIMARY KEY AUTO_INCREMENT"
@@ -332,17 +303,10 @@ def create_database_tables(connection: DBConnection) -> None:
         if mysql
         else "TEXT COLLATE NOCASE"
     )
-    employee_id_type = _column_type("Employees", "EmployeeID")
     suffix = (
         " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         if mysql
         else ""
-    )
-    connection.execute(
-        f"""CREATE TABLE IF NOT EXISTS app_meta (
-            meta_key VARCHAR(100) PRIMARY KEY,
-            meta_value TEXT NOT NULL
-        ){suffix}"""
     )
     connection.execute(
         f"""CREATE TABLE IF NOT EXISTS users (
@@ -350,7 +314,7 @@ def create_database_tables(connection: DBConnection) -> None:
             username {username_definition} NOT NULL UNIQUE,
             full_name VARCHAR(120) NOT NULL,
             role VARCHAR(16) NOT NULL CHECK (role IN ('employee', 'manager')),
-            employee_id {employee_id_type},
+            employee_id INTEGER,
             password_hash VARCHAR(200) NOT NULL,
             created_at DATETIME NOT NULL,
             FOREIGN KEY (employee_id) REFERENCES Employees(EmployeeID) ON DELETE SET NULL
@@ -363,35 +327,6 @@ def create_database_tables(connection: DBConnection) -> None:
             expires_at DATETIME NOT NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         ){suffix}"""
-    )
-
-    loaded = connection.execute(
-        "SELECT meta_value FROM app_meta WHERE meta_key = 'csv_data_loaded'"
-    ).fetchone()
-    if loaded:
-        return
-
-    for table in ordered_tables:
-        columns = TABLE_COLUMNS[table]
-        path = CSV_DIR / f"{table}.csv"
-        with path.open(encoding="utf-8-sig", newline="") as file:
-            reader = csv.DictReader(file)
-            rows = [
-                {
-                    column: _normalize_csv_value(column, value)
-                    for column, value in row.items()
-                }
-                for row in reader
-            ]
-        if rows:
-            names = ", ".join(quote_identifier(column) for column in columns)
-            placeholders = ", ".join("?" for _ in columns)
-            connection.executemany(
-                f"INSERT INTO {quote_identifier(table)} ({names}) VALUES ({placeholders})",
-                [[row.get(column) for column in columns] for row in rows],
-            )
-    connection.execute(
-        "INSERT INTO app_meta (meta_key, meta_value) VALUES ('csv_data_loaded', '1')"
     )
 
 
@@ -690,7 +625,10 @@ def list_table_rows(
         ordering = (
             '"OrderDate" DESC, "OrderID" DESC'
             if table == "Orders"
-            else ", ".join(quote_identifier(key) for key in PRIMARY_KEYS[table])
+            else ", ".join(
+                quote_identifier(key)
+                for key in (PRIMARY_KEYS[table] or columns)
+            )
         )
         rows = connection.execute(
             query + " ORDER BY " + ordering + " LIMIT ? OFFSET ?",
@@ -752,6 +690,11 @@ def update_table_row(
 ) -> dict[str, Any]:
     if table not in TABLE_COLUMNS:
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
+    if not PRIMARY_KEYS[table]:
+        raise HTTPException(
+            status_code=409,
+            detail="Bảng này không có khóa chính; không thể cập nhật an toàn.",
+        )
     if not payload.primary_key:
         raise HTTPException(status_code=422, detail="Thiếu khóa chính của bản ghi.")
     columns = TABLE_COLUMNS[table]
@@ -791,6 +734,11 @@ def delete_table_row(
     if table not in TABLE_COLUMNS:
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
     keys = PRIMARY_KEYS[table]
+    if not keys:
+        raise HTTPException(
+            status_code=409,
+            detail="Bảng này không có khóa chính; không thể xóa an toàn.",
+        )
     if not payload.primary_key or set(payload.primary_key) != set(keys):
         raise HTTPException(status_code=422, detail="Khóa chính không hợp lệ.")
     where = " AND ".join(f"{quote_identifier(key)} = ?" for key in keys)

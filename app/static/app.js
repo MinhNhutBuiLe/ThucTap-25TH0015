@@ -140,12 +140,13 @@ function visibleColumns(columns) {
 function renderTable(container, data, options = {}) {
   const columns = visibleColumns(data.columns || []);
   const rows = data.rows || [];
-  const actions = options.manager ? "<th>Thao tác</th>" : "";
+  const canEdit = options.manager && data.table?.primary_key?.length > 0;
+  const actions = canEdit ? "<th>Thao tác</th>" : "";
   const header = columns.map((col) => `<th>${escapeHtml(labelFor(col))}</th>`).join("");
   const body = rows.map((row) => {
     const cells = columns.map((column) => `<td title="${escapeHtml(row[column])}">${escapeHtml(row[column] || "—")}</td>`).join("");
     const key = escapeHtml(JSON.stringify(row));
-    const actionsHtml = options.manager
+    const actionsHtml = canEdit
       ? `<td><button class="table-action" data-action="edit" data-row="${key}">Sửa</button><button class="table-action danger" data-action="delete" data-row="${key}">Xóa</button></td>`
       : "";
     return `<tr>${cells}${actionsHtml}</tr>`;
