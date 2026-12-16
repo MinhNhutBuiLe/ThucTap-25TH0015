@@ -1,76 +1,103 @@
 # QLBH Việt Nam
 
-Ứng dụng web quản lý bán hàng dựa trên CSV trong `database/`. Backend dùng Python, FastAPI, SQLAlchemy và MySQL; giao diện tiếng Việt dùng HTML/CSS/JavaScript.
+Web app quản lý bán hàng dùng Python, FastAPI, SQLAlchemy và MySQL. App tải dữ liệu ban đầu từ các CSV trong `database/`. SQL nguồn và ghi chú tham khảo nằm trong `temp/`; không cần cho app chạy.
 
-## MySQL và chạy ứng dụng
+## Cài đặt và chạy trên máy
 
-Yêu cầu Python 3.10+ và MySQL 8+. Tạo database và tài khoản ứng dụng trong MySQL:
+Yêu cầu Python 3.10+, MySQL Server 8+ và Git. MySQL Workbench là tùy chọn để quản trị MySQL bằng giao diện.
+
+### 1. Lấy mã nguồn và cài dependencies
+
+```bash
+git clone https://github.com/MinhNhutBuiLe/ThucTap-25TH0015.git
+cd ThucTap-25TH0015
+python -m venv .venv
+```
+
+Kích hoạt môi trường ảo:
+
+```bash
+# macOS / Linux
+source .venv/bin/activate
+
+# Windows PowerShell, dùng thay lệnh trên
+.\.venv\Scripts\Activate.ps1
+```
+
+Sau đó cài thư viện:
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Cài và cấu hình MySQL
+
+Cài MySQL Server 8 cho hệ điều hành của bạn và đảm bảo dịch vụ MySQL đang chạy. Trong MySQL Workbench hoặc MySQL command line, đăng nhập bằng tài khoản quản trị và chạy:
 
 ```sql
 CREATE DATABASE qlbh_vietnam
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'qlbh_app'@'127.0.0.1' IDENTIFIED BY 'change-this-password';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES
   ON qlbh_vietnam.* TO 'qlbh_app'@'127.0.0.1';
 ```
 
-Tạo môi trường và cấu hình kết nối:
+Nếu tài khoản đã tồn tại, dùng `ALTER USER` thay vì `CREATE USER`.
+
+Tạo file cấu hình từ mẫu:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+# macOS / Linux
 cp .env.example .env
+
+# Windows PowerShell
+Copy-Item .env.example .env
 ```
 
-Sửa `DATABASE_URL` trong `.env`, ví dụ:
+Mở `.env` và đặt `DATABASE_URL` với đúng mật khẩu MySQL:
 
 ```text
 DATABASE_URL=mysql+pymysql://qlbh_app:change-this-password@127.0.0.1:3306/qlbh_vietnam?charset=utf8mb4
 ```
 
-Khởi chạy:
+Nếu mật khẩu chứa ký tự đặc biệt như `@`, `#`, `/` hoặc `:`, cần URL-encode chúng trong URL. Không chia sẻ hoặc commit `.env` — file này đã được gitignore.
+
+### 3. (Tùy chọn) Cài Local AI với Ollama
+
+Cài Ollama theo hướng dẫn tại [ollama.com/download](https://ollama.com/download), sau đó tải model:
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+Đảm bảo Ollama đang chạy (mặc định tại `http://127.0.0.1:11434`). Nếu đổi model hoặc địa chỉ, cập nhật `AI_LOCAL_MODEL` hoặc `AI_LOCAL_BASE_URL` trong `.env`. Web app vẫn chạy nếu không dùng AI; trợ lý Local sẽ báo lỗi cấu hình/kết nối nếu Ollama chưa sẵn sàng.
+
+### 4. (Tùy chọn) Cấu hình Cloud AI
+
+Điền `AI_CLOUD_BASE_URL`, `AI_CLOUD_API_KEY` và `AI_CLOUD_MODEL` trong `.env`. Người dùng phải chủ động chọn Cloud trong giao diện. Cloud chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp; câu hỏi tự do, lịch sử chat và thông tin định danh không được gửi.
+
+### 5. Khởi chạy
+
+Từ thư mục dự án, trong môi trường ảo đã kích hoạt:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Mở `http://127.0.0.1:8000`. Lần đầu, ứng dụng tạo schema và nạp CSV vào MySQL một lần, sau đó yêu cầu tạo tài khoản **Quản lý** đầu tiên. Quản lý có thể tạo tài khoản Nhân viên và gắn với hồ sơ nhân viên. Nhân viên được xem khách hàng/sản phẩm, tạo đơn và xem đơn của mình; Quản lý có CRUD dữ liệu nghiệp vụ, quản lý tài khoản và xem báo cáo. MySQL giữ các khóa ngoại và từ chối xóa bản ghi còn được tham chiếu.
+Mở `http://127.0.0.1:8000`. Lần đầu, ứng dụng kết nối MySQL, tự tạo bảng và nạp CSV một lần; sau đó tạo tài khoản **Quản lý** đầu tiên. Quản lý có thể tạo tài khoản Nhân viên và gắn với hồ sơ nhân viên.
 
-## Local AI và Cloud AI
+Nếu không khởi động được, kiểm tra MySQL đang chạy, `DATABASE_URL` chính xác và database/user đã được tạo. Local AI cần Ollama đang chạy cùng model đã tải. Dừng server bằng `Ctrl+C`.
 
-Mô hình mặc định là **Local AI qua Ollama**; Local AI có các công cụ đọc dữ liệu theo quyền của vai trò đăng nhập. Cài/chạy Ollama, tải model hỗ trợ tool calling, rồi đặt trong `.env`:
+## Tính năng và kiểm tra
 
-```text
-AI_DEFAULT_PROVIDER=local
-AI_LOCAL_BASE_URL=http://127.0.0.1:11434/v1
-AI_LOCAL_API_KEY=ollama
-AI_LOCAL_MODEL=qwen2.5:7b
-```
-
-```bash
-ollama pull qwen2.5:7b
-ollama serve
-```
-
-Cloud AI dùng endpoint tương thích OpenAI, cấu hình độc lập với Local AI:
-
-```text
-AI_CLOUD_BASE_URL=https://api.openai.com/v1
-AI_CLOUD_API_KEY=...
-AI_CLOUD_MODEL=gpt-4o-mini
-```
-
-Người dùng chọn Local hoặc Cloud trong giao diện. Không có tự động chuyển dự phòng. Cloud chỉ có các mẫu phân tích số liệu tổng hợp theo năm/danh mục; backend không gửi câu hỏi tự do, lịch sử chat, tên/địa chỉ/điện thoại khách hàng, chi tiết đơn hoặc kết quả tra cứu. Thiếu cấu hình sẽ báo lỗi rõ ràng, không tự chuyển sang provider còn lại. Có thể thay `AI_CLOUD_BASE_URL` để dùng nhà cung cấp tương thích OpenAI khác.
-
-## Kiểm tra
+Nhân viên xem khách hàng/sản phẩm, tạo đơn và xem đơn của mình. Quản lý quản lý dữ liệu nghiệp vụ, tài khoản truy cập và báo cáo. Chạy kiểm thử:
 
 ```bash
 pytest
 ```
 
-Các bài kiểm tra dùng SQLite tạm thời cô lập; cấu hình chạy ứng dụng thực tế vẫn yêu cầu `DATABASE_URL` trỏ đến MySQL.
+Các bài kiểm thử dùng SQLite tạm thời; app khi chạy yêu cầu MySQL.
 
-## Lưu ý triển khai
+## Triển khai
 
-Đây là nền tảng phát triển/demo. Khi triển khai thực tế, hãy dùng HTTPS (`COOKIE_SECURE=1`), giữ thông tin kết nối DB và khóa Cloud trong secret manager, sao lưu MySQL và rà soát xác thực/phân quyền theo chính sách dữ liệu của tổ chức.
+Đây là cấu hình phát triển/demo. Khi triển khai thực tế, dùng HTTPS (`COOKIE_SECURE=1`), giữ thông tin kết nối DB và khóa Cloud trong secret manager, sao lưu MySQL và rà soát bảo mật/phân quyền theo chính sách tổ chức.
