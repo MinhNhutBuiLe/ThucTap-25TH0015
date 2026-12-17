@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
 import re
-import secrets
 from decimal import Decimal
 from contextlib import asynccontextmanager, contextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, AsyncIterator, Iterator, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -28,9 +25,6 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise RuntimeError("Set DATABASE_URL to a SQL Server connection string before starting the app.")
 ENGINE: Engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-SESSION_COOKIE = "qlbh_session"
-SESSION_HOURS = 12
-
 PRIMARY_KEYS: dict[str, tuple[str, ...]] = {
     "Employees": ("EmployeeID",),
     "Categories": ("CategoryID",),
@@ -88,7 +82,6 @@ REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "Territories": ("TerritoryID", "TerritoryDescription", "RegionID"),
     "EmployeeTerritories": ("EmployeeID", "TerritoryID"),
 }
-EMPLOYEE_TABLES = {"Customers", "Products", "Orders"}
 TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "Employees": (
         "EmployeeID", "LastName", "FirstName", "Title", "TitleOfCourtesy",
@@ -228,27 +221,11 @@ if ENGINE.dialect.name == "sqlite":
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     with database() as connection:
         validate_business_schema(connection.sqlalchemy_connection)
-        create_app_tables(connection)
     yield
 
 
 app = FastAPI(title="QLBH Việt Nam", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-
-
-class LoginInput(BaseModel):
-    username: str = Field(min_length=1, max_length=80)
-    password: str = Field(min_length=1, max_length=256)
-
-
-class SetupInput(LoginInput):
-    full_name: str = Field(min_length=1, max_length=120)
-
-
-class AccountInput(LoginInput):
-    role: str = Field(pattern="^(employee|manager)$")
-    employee_id: str | None = None
-    full_name: str = Field(min_length=1, max_length=120)
 
 
 class TableWrite(BaseModel):
@@ -280,10 +257,6 @@ class AssistantInput(BaseModel):
 
 def quote_identifier(value: str) -> str:
     return ENGINE.dialect.identifier_preparer.quote(value)
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 @contextmanager
@@ -331,112 +304,8 @@ def validate_business_schema(connection: Connection) -> None:
         )
 
 
-def create_app_tables(connection: DBConnection) -> None:
-    if ENGINE.dialect.name == "mssql":
-        connection.execute(
-            """IF OBJECT_ID(N'dbo.users', N'U') IS NULL
-               CREATE TABLE dbo.users (
-                   id INT IDENTITY(1,1) PRIMARY KEY,
-                   username NVARCHAR(80) NOT NULL UNIQUE,
-                   full_name NVARCHAR(120) NOT NULL,
-                   role NVARCHAR(16) NOT NULL CHECK (role IN ('employee', 'manager')),
-                   employee_id INT NULL,
-                   password_hash NVARCHAR(200) NOT NULL,
-                   created_at DATETIME2 NOT NULL,
-                   FOREIGN KEY (employee_id) REFERENCES dbo.Employees(EmployeeID)
-                       ON DELETE SET NULL
-               )"""
-        )
-        connection.execute(
-            """IF OBJECT_ID(N'dbo.sessions', N'U') IS NULL
-               CREATE TABLE dbo.sessions (
-                   token_hash VARCHAR(64) PRIMARY KEY,
-                   user_id INT NOT NULL,
-                   expires_at DATETIME2 NOT NULL,
-                   FOREIGN KEY (user_id) REFERENCES dbo.users(id) ON DELETE CASCADE
-               )"""
-        )
-        return
-
-    connection.execute(
-        """CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT COLLATE NOCASE NOT NULL UNIQUE,
-            full_name VARCHAR(120) NOT NULL,
-            role VARCHAR(16) NOT NULL CHECK (role IN ('employee', 'manager')),
-            employee_id INTEGER,
-            password_hash VARCHAR(200) NOT NULL,
-            created_at DATETIME NOT NULL,
-            FOREIGN KEY (employee_id) REFERENCES Employees(EmployeeID) ON DELETE SET NULL
-        )"""
-    )
-    connection.execute(
-        """CREATE TABLE IF NOT EXISTS sessions (
-            token_hash VARCHAR(64) PRIMARY KEY,
-            user_id INTEGER NOT NULL,
-            expires_at DATETIME NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        )"""
-    )
-
-
-def password_digest(password: str, salt: bytes | None = None) -> str:
-    salt = salt or secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 260_000)
-    return f"{salt.hex()}:{digest.hex()}"
-
-
-def verify_password(password: str, encoded: str) -> bool:
-    try:
-        salt_hex, digest_hex = encoded.split(":", 1)
-        digest = hashlib.pbkdf2_hmac(
-            "sha256", password.encode(), bytes.fromhex(salt_hex), 260_000
-        )
-    except (ValueError, TypeError):
-        return False
-    return hmac.compare_digest(digest.hex(), digest_hex)
-
-
 def row_to_dict(row: DBRow) -> dict[str, Any]:
     return {key: row[key] for key in row.keys()}
-
-
-def user_payload(row: DBRow) -> dict[str, Any]:
-    return {
-        "id": row["id"],
-        "username": row["username"],
-        "full_name": row["full_name"],
-        "role": row["role"],
-        "employee_id": row["employee_id"],
-    }
-
-
-def require_user(request: Request) -> dict[str, Any]:
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        raise HTTPException(status_code=401, detail="Vui lòng đăng nhập.")
-    token_hash = hashlib.sha256(token.encode()).hexdigest()
-    with database() as connection:
-        row = connection.execute(
-            """SELECT users.* FROM sessions
-               JOIN users ON users.id = sessions.user_id
-               WHERE sessions.token_hash = ? AND sessions.expires_at > ?""",
-            (token_hash, utc_now().isoformat(sep=" ")),
-        ).fetchone()
-    if not row:
-        raise HTTPException(status_code=401, detail="Phiên đăng nhập đã hết hạn.")
-    return user_payload(row)
-
-
-def require_manager(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-    if user["role"] != "manager":
-        raise HTTPException(status_code=403, detail="Chức năng chỉ dành cho quản lý.")
-    return user
-
-
-def employee_table_access(table: str, user: dict[str, Any]) -> None:
-    if user["role"] == "employee" and table not in EMPLOYEE_TABLES:
-        raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập bảng này.")
 
 
 def next_integer_id(connection: DBConnection, table: str, column: str) -> int:
@@ -464,114 +333,8 @@ def home() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
-@app.get("/api/setup-status")
-def setup_status() -> dict[str, bool]:
-    with database() as connection:
-        exists = connection.execute(
-            f"SELECT {top_clause(1)}1 FROM users"
-            + ("" if ENGINE.dialect.name == "mssql" else " LIMIT 1")
-        ).fetchone()
-    return {"needs_manager_setup": exists is None}
-
-
-@app.post("/api/setup")
-def setup_manager(payload: SetupInput, response: Response) -> dict[str, Any]:
-    if len(payload.password) < 10:
-        raise HTTPException(status_code=422, detail="Mật khẩu cần tối thiểu 10 ký tự.")
-    with database() as connection:
-        exists = connection.execute(
-            f"SELECT {top_clause(1)}1 FROM users"
-            + ("" if ENGINE.dialect.name == "mssql" else " LIMIT 1")
-        ).fetchone()
-        if exists:
-            raise HTTPException(status_code=409, detail="Tài khoản quản lý đã được thiết lập.")
-        sql = returning_identity(
-            """INSERT INTO users (username, full_name, role, password_hash, created_at)
-               VALUES (?, ?, 'manager', ?, ?)""",
-            "id",
-        )
-        cursor = connection.execute(
-            sql,
-            (
-                payload.username.strip(),
-                payload.full_name.strip(),
-                password_digest(payload.password),
-                utc_now().isoformat(sep=" "),
-            ),
-        )
-        user_id = generated_id(cursor, "user id")
-        user = connection.execute(
-            "SELECT * FROM users WHERE id = ?", (user_id,)
-        ).fetchone()
-        token = secrets.token_urlsafe(32)
-        connection.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-            (
-                hashlib.sha256(token.encode()).hexdigest(),
-                user["id"],
-                (utc_now() + timedelta(hours=SESSION_HOURS)).isoformat(sep=" "),
-            ),
-        )
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        httponly=True,
-        secure=os.getenv("COOKIE_SECURE", "0") == "1",
-        samesite="lax",
-        max_age=SESSION_HOURS * 3600,
-    )
-    return {"user": user_payload(user)}
-
-
-@app.post("/api/login")
-def login(payload: LoginInput, response: Response) -> dict[str, Any]:
-    with database() as connection:
-        user = connection.execute(
-            "SELECT * FROM users WHERE username = ?",
-            (payload.username.strip(),),
-        ).fetchone()
-        if not user or not verify_password(payload.password, user["password_hash"]):
-            raise HTTPException(status_code=401, detail="Tên đăng nhập hoặc mật khẩu không đúng.")
-        token = secrets.token_urlsafe(32)
-        connection.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-            (
-                hashlib.sha256(token.encode()).hexdigest(),
-                user["id"],
-                (utc_now() + timedelta(hours=SESSION_HOURS)).isoformat(sep=" "),
-            ),
-        )
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        httponly=True,
-        secure=os.getenv("COOKIE_SECURE", "0") == "1",
-        samesite="lax",
-        max_age=SESSION_HOURS * 3600,
-    )
-    return {"user": user_payload(user)}
-
-
-@app.post("/api/logout")
-def logout(request: Request, response: Response) -> dict[str, bool]:
-    token = request.cookies.get(SESSION_COOKIE)
-    if token:
-        with database() as connection:
-            connection.execute(
-                "DELETE FROM sessions WHERE token_hash = ?",
-                (hashlib.sha256(token.encode()).hexdigest(),),
-            )
-    response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax")
-    return {"ok": True}
-
-
-@app.get("/api/me")
-def get_me(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-    return user
-
-
 @app.get("/api/assistant-config")
-def assistant_config(_: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+def assistant_config() -> dict[str, Any]:
     return {
         "default_provider": os.getenv("AI_DEFAULT_PROVIDER", "local"),
         "local_enabled": bool(os.getenv("AI_LOCAL_MODEL")),
@@ -583,77 +346,10 @@ def assistant_config(_: dict[str, Any] = Depends(require_user)) -> dict[str, Any
     }
 
 
-@app.get("/api/accounts")
-def list_accounts(_: dict[str, Any] = Depends(require_manager)) -> list[dict[str, Any]]:
-    with database() as connection:
-        rows = connection.execute(
-            """SELECT users.id, users.username, users.full_name, users.role,
-                      users.employee_id, Employees.FirstName, Employees.LastName
-               FROM users LEFT JOIN Employees
-               ON users.employee_id = Employees.EmployeeID ORDER BY users.id"""
-        ).fetchall()
-    return [row_to_dict(row) for row in rows]
-
-
-@app.post("/api/accounts", status_code=201)
-def create_account(
-    payload: AccountInput, _: dict[str, Any] = Depends(require_manager)
-) -> dict[str, Any]:
-    if len(payload.password) < 10:
-        raise HTTPException(status_code=422, detail="Mật khẩu cần tối thiểu 10 ký tự.")
-    with database() as connection:
-        if payload.role == "employee":
-            if not payload.employee_id:
-                raise HTTPException(status_code=422, detail="Tài khoản nhân viên cần gắn với hồ sơ nhân viên.")
-            if not connection.execute(
-                "SELECT 1 FROM Employees WHERE EmployeeID = ?", (payload.employee_id,)
-            ).fetchone():
-                raise HTTPException(status_code=422, detail="Không tìm thấy mã nhân viên.")
-        try:
-            sql = returning_identity(
-                """INSERT INTO users (username, full_name, role, employee_id, password_hash, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                "id",
-            )
-            cursor = connection.execute(
-                sql,
-                (
-                    payload.username.strip(),
-                    payload.full_name.strip(),
-                    payload.role,
-                    payload.employee_id or None,
-                    password_digest(payload.password),
-                    utc_now().isoformat(sep=" "),
-                ),
-            )
-        except IntegrityError as exc:
-            raise HTTPException(status_code=409, detail="Tên đăng nhập đã tồn tại.") from exc
-        row = connection.execute(
-            "SELECT id, username, full_name, role, employee_id FROM users WHERE id = ?",
-            (generated_id(cursor, "user id"),),
-        ).fetchone()
-    return row_to_dict(row)
-
-
-@app.delete("/api/accounts/{account_id}")
-def delete_account(
-    account_id: int,
-    current: dict[str, Any] = Depends(require_manager),
-) -> dict[str, bool]:
-    if account_id == current["id"]:
-        raise HTTPException(status_code=400, detail="Không thể xóa tài khoản đang đăng nhập.")
-    with database() as connection:
-        cursor = connection.execute("DELETE FROM users WHERE id = ?", (account_id,))
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản.")
-    return {"ok": True}
-
-
 @app.get("/api/tables")
-def list_tables(user: dict[str, Any] = Depends(require_user)) -> list[dict[str, Any]]:
+def list_tables() -> list[dict[str, Any]]:
     with database() as connection:
-        names = TABLE_COLUMNS if user["role"] == "manager" else EMPLOYEE_TABLES
-        return [serialize_table(name, connection) for name in TABLE_COLUMNS if name in names]
+        return [serialize_table(name, connection) for name in TABLE_COLUMNS]
 
 
 @app.get("/api/tables/{table}")
@@ -662,11 +358,9 @@ def list_table_rows(
     q: str = "",
     limit: int = 100,
     offset: int = 0,
-    user: dict[str, Any] = Depends(require_user),
 ) -> dict[str, Any]:
     if table not in TABLE_COLUMNS:
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
-    employee_table_access(table, user)
     columns = TABLE_COLUMNS[table]
     list_columns = tuple(column for column in columns if column not in BINARY_COLUMNS)
     query = (
@@ -680,11 +374,6 @@ def list_table_rows(
             f"{text_cast(column)} LIKE ?" for column in list_columns
         ) + ")")
         parameters.extend([f"%{q.strip()}%"] * len(list_columns))
-    if table == "Orders" and user["role"] == "employee":
-        if not user["employee_id"]:
-            raise HTTPException(status_code=403, detail="Tài khoản chưa gắn với hồ sơ nhân viên.")
-        clauses.append(f"{quote_identifier('EmployeeID')} = ?")
-        parameters.append(user["employee_id"])
     if clauses:
         query += " WHERE " + " AND ".join(clauses)
     with database() as connection:
@@ -725,7 +414,6 @@ def list_table_rows(
 def create_table_row(
     table: str,
     payload: TableWrite,
-    _: dict[str, Any] = Depends(require_manager),
 ) -> dict[str, Any]:
     if table not in TABLE_COLUMNS:
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
@@ -784,7 +472,6 @@ def create_table_row(
 def update_table_row(
     table: str,
     payload: TableWrite,
-    _: dict[str, Any] = Depends(require_manager),
 ) -> dict[str, Any]:
     if table not in TABLE_COLUMNS:
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
@@ -827,7 +514,6 @@ def update_table_row(
 def delete_table_row(
     table: str,
     payload: TableWrite,
-    _: dict[str, Any] = Depends(require_manager),
 ) -> dict[str, bool]:
     if table not in TABLE_COLUMNS:
         raise HTTPException(status_code=404, detail="Không tìm thấy bảng.")
@@ -858,10 +544,8 @@ def delete_table_row(
 
 @app.post("/api/orders", status_code=201)
 def create_order(
-    payload: OrderInput, user: dict[str, Any] = Depends(require_user)
+    payload: OrderInput,
 ) -> dict[str, Any]:
-    if user["role"] == "employee" and not user["employee_id"]:
-        raise HTTPException(status_code=403, detail="Tài khoản chưa gắn với hồ sơ nhân viên.")
     product_ids = [item.product_id for item in payload.items]
     if len(set(product_ids)) != len(product_ids):
         raise HTTPException(status_code=422, detail="Mỗi sản phẩm chỉ được thêm một lần vào đơn.")
@@ -872,9 +556,8 @@ def create_order(
         ).fetchone()
         if not customer:
             raise HTTPException(status_code=422, detail="Không tìm thấy khách hàng.")
-        employee_id = user["employee_id"]
         order_values = (
-            payload.customer_id, employee_id, date.today().isoformat(),
+            payload.customer_id, None, date.today().isoformat(),
             (date.today() + timedelta(days=7)).isoformat(), customer["CompanyName"],
             customer["Address"], customer["City"], customer["Region"],
             customer["PostalCode"], customer["Country"],
@@ -960,20 +643,13 @@ def sales_summary(connection: DBConnection) -> dict[str, Any]:
 
 
 @app.get("/api/dashboard")
-def dashboard(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+def dashboard() -> dict[str, Any]:
     with database() as connection:
         counts = {
             "customers": connection.execute('SELECT COUNT(*) FROM Customers').fetchone()[0],
             "products": connection.execute('SELECT COUNT(*) FROM Products').fetchone()[0],
         }
-        orders_query = "SELECT COUNT(*) FROM Orders"
-        orders_params: tuple[Any, ...] = ()
-        if user["role"] == "employee":
-            if not user["employee_id"]:
-                raise HTTPException(status_code=403, detail="Tài khoản chưa gắn với hồ sơ nhân viên.")
-            orders_query += f" WHERE {quote_identifier('EmployeeID')} = ?"
-            orders_params = (user["employee_id"],)
-        counts["orders"] = connection.execute(orders_query, orders_params).fetchone()[0]
+        counts["orders"] = connection.execute("SELECT COUNT(*) FROM Orders").fetchone()[0]
         low_stock = connection.execute(
             f"""SELECT {top_clause(8)}ProductID, ProductName, UnitsInStock, ReorderLevel
                FROM Products
@@ -981,26 +657,15 @@ def dashboard(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
                  AND Discontinued != 1
                ORDER BY CAST(UnitsInStock AS DECIMAL(18, 4)){limit_suffix(8)}"""
         ).fetchall()
-        result: dict[str, Any] = {
+        return {
             "counts": counts,
             "low_stock": [row_to_dict(row) for row in low_stock],
+            **sales_summary(connection),
         }
-        if user["role"] == "manager":
-            result.update(sales_summary(connection))
-        else:
-            order_details = quote_identifier("Order Details")
-            mine = connection.execute(
-                f"""SELECT COALESCE(SUM({revenue_expression('details')}), 0)
-                    FROM Orders JOIN {order_details} details ON Orders.OrderID = details.OrderID
-                    WHERE Orders.EmployeeID = ?""",
-                (user["employee_id"],),
-            ).fetchone()[0]
-            result["my_sales"] = round(float(mine), 2)
-    return result
 
 
 @app.get("/api/reports")
-def reports(_: dict[str, Any] = Depends(require_manager)) -> dict[str, Any]:
+def reports() -> dict[str, Any]:
     with database() as connection:
         totals = sales_summary(connection)
         order_details = quote_identifier("Order Details")
@@ -1033,8 +698,8 @@ def reports(_: dict[str, Any] = Depends(require_manager)) -> dict[str, Any]:
         }
 
 
-def assistant_tool_definitions(role: str) -> list[dict[str, Any]]:
-    tools = [
+def assistant_tool_definitions() -> list[dict[str, Any]]:
+    return [
         {
             "type": "function",
             "function": {
@@ -1061,30 +726,19 @@ def assistant_tool_definitions(role: str) -> list[dict[str, Any]]:
                 },
             },
         },
-    ]
-    if role == "employee":
-        tools.append({
-            "type": "function",
-            "function": {
-                "name": "get_my_orders",
-                "description": "Xem tối đa 10 đơn gần nhất của nhân viên đang đăng nhập.",
-                "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
-            },
-        })
-    else:
-        tools.append({
+        {
             "type": "function",
             "function": {
                 "name": "get_sales_summary",
                 "description": "Xem tổng doanh thu, số đơn, doanh thu theo năm và sản phẩm bán chạy.",
                 "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
             },
-        })
-    return tools
+        },
+    ]
 
 
 def execute_assistant_tool(
-    name: str, arguments: dict[str, Any], user: dict[str, Any]
+    name: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     query = str(arguments.get("query", "")).strip()[:100]
     with database() as connection:
@@ -1109,22 +763,7 @@ def execute_assistant_tool(
                 (pattern, pattern, pattern),
             ).fetchall()
             return {"customers": [row_to_dict(row) for row in rows]}
-        if name == "get_my_orders" and user["role"] == "employee":
-            if not user["employee_id"]:
-                return {"error": "Tài khoản chưa gắn với hồ sơ nhân viên."}
-            order_details = quote_identifier("Order Details")
-            rows = connection.execute(
-                f"""SELECT {top_clause(10)}Orders.OrderID, Orders.OrderDate, Customers.CompanyName,
-                           COALESCE(SUM({revenue_expression("details")}), 0) AS total
-                    FROM Orders LEFT JOIN Customers ON Customers.CustomerID = Orders.CustomerID
-                    LEFT JOIN {order_details} details ON details.OrderID = Orders.OrderID
-                    WHERE Orders.EmployeeID = ?
-                    GROUP BY Orders.OrderID, Orders.OrderDate, Customers.CompanyName
-                    ORDER BY Orders.OrderDate DESC{limit_suffix(10)}""",
-                (user["employee_id"],),
-            ).fetchall()
-            return {"orders": [row_to_dict(row) for row in rows]}
-        if name == "get_sales_summary" and user["role"] == "manager":
+        if name == "get_sales_summary":
             totals = sales_summary(connection)
             order_details = quote_identifier("Order Details")
             revenue = revenue_expression("details")
@@ -1157,68 +796,35 @@ CLOUD_TASK_PROMPTS = {
 }
 
 
-def cloud_aggregate(user: dict[str, Any]) -> dict[str, Any]:
+def cloud_aggregate() -> dict[str, Any]:
     with database() as connection:
         order_details = quote_identifier("Order Details")
         revenue = revenue_expression("details")
         year = year_expression()
-        if user["role"] == "manager":
-            totals = sales_summary(connection)
-            yearly = connection.execute(
-                f"""SELECT {year} AS year, COUNT(DISTINCT Orders.OrderID) AS orders,
-                           COALESCE(SUM({revenue}), 0) AS revenue
-                    FROM Orders LEFT JOIN {order_details} details
-                      ON Orders.OrderID = details.OrderID
-                    GROUP BY {year} ORDER BY year"""
-            ).fetchall()
-            categories = connection.execute(
-                f"""SELECT Categories.CategoryName,
-                           COUNT(DISTINCT details.OrderID) AS orders,
-                           COALESCE(SUM({revenue}), 0) AS revenue
-                    FROM Categories
-                    LEFT JOIN Products ON Products.CategoryID = Categories.CategoryID
-                    LEFT JOIN {order_details} details ON details.ProductID = Products.ProductID
-                    GROUP BY Categories.CategoryID, Categories.CategoryName
-                    ORDER BY revenue DESC"""
-            ).fetchall()
-            return {
-                **totals,
-                "customers": connection.execute(
-                    "SELECT COUNT(*) FROM Customers"
-                ).fetchone()[0],
-                "products": connection.execute(
-                    "SELECT COUNT(*) FROM Products"
-                ).fetchone()[0],
-                "yearly": [row_to_dict(row) for row in yearly],
-                "category_totals": [row_to_dict(row) for row in categories],
-            }
-
-        if not user["employee_id"]:
-            raise HTTPException(
-                status_code=403,
-                detail="Tài khoản chưa gắn với hồ sơ nhân viên.",
-            )
-        totals = connection.execute(
-            f"""SELECT COUNT(DISTINCT Orders.OrderID) AS orders,
-                       COALESCE(SUM({revenue}), 0) AS revenue
-                FROM Orders LEFT JOIN {order_details} details
-                  ON Orders.OrderID = details.OrderID
-                WHERE Orders.EmployeeID = ?""",
-            (user["employee_id"],),
-        ).fetchone()
+        totals = sales_summary(connection)
         yearly = connection.execute(
             f"""SELECT {year} AS year, COUNT(DISTINCT Orders.OrderID) AS orders,
                        COALESCE(SUM({revenue}), 0) AS revenue
                 FROM Orders LEFT JOIN {order_details} details
                   ON Orders.OrderID = details.OrderID
-                WHERE Orders.EmployeeID = ?
                 GROUP BY {year} ORDER BY year""",
-            (user["employee_id"],),
+        ).fetchall()
+        categories = connection.execute(
+            f"""SELECT Categories.CategoryName,
+                       COUNT(DISTINCT details.OrderID) AS orders,
+                       COALESCE(SUM({revenue}), 0) AS revenue
+                FROM Categories
+                LEFT JOIN Products ON Products.CategoryID = Categories.CategoryID
+                LEFT JOIN {order_details} details ON details.ProductID = Products.ProductID
+                GROUP BY Categories.CategoryID, Categories.CategoryName
+                ORDER BY revenue DESC"""
         ).fetchall()
         return {
-            "orders": totals["orders"],
-            "revenue": round(float(totals["revenue"]), 2),
+            **totals,
+            "customers": connection.execute("SELECT COUNT(*) FROM Customers").fetchone()[0],
+            "products": connection.execute("SELECT COUNT(*) FROM Products").fetchone()[0],
             "yearly": [row_to_dict(row) for row in yearly],
+            "category_totals": [row_to_dict(row) for row in categories],
         }
 
 
@@ -1260,9 +866,7 @@ def build_ai_client(provider: Literal["local", "cloud"]) -> tuple[Any, str]:
 
 
 @app.post("/api/assistant")
-def assistant(
-    payload: AssistantInput, user: dict[str, Any] = Depends(require_user)
-) -> dict[str, str]:
+def assistant(payload: AssistantInput) -> dict[str, str]:
     try:
         if payload.provider == "cloud":
             if not payload.task:
@@ -1271,7 +875,7 @@ def assistant(
                     detail="Gemini chỉ hỗ trợ các mẫu phân tích tổng hợp có sẵn.",
                 )
             client, model = build_ai_client("cloud")
-            aggregate = cloud_aggregate(user)
+            aggregate = cloud_aggregate()
             messages = [
                 {
                     "role": "system",
@@ -1304,7 +908,7 @@ def assistant(
             *(item.model_dump() for item in payload.history),
             {"role": "user", "content": payload.message.strip()},
         ]
-        tools = assistant_tool_definitions(user["role"])
+        tools = assistant_tool_definitions()
         for _ in range(4):
             result = client.chat.completions.create(
                 model=model,
@@ -1321,7 +925,7 @@ def assistant(
             messages.append(message.model_dump(exclude_none=True))
             for call in message.tool_calls:
                 arguments = json.loads(call.function.arguments or "{}")
-                output = execute_assistant_tool(call.function.name, arguments, user)
+                output = execute_assistant_tool(call.function.name, arguments)
                 messages.append(
                     {
                         "role": "tool",

@@ -11,14 +11,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEST_DIRECTORY.name) / 'test.sqli
 
 import app.main as main_module  # noqa: E402
 
-from app.main import (  # noqa: E402
-    ENGINE,
-    FOREIGN_KEYS,
-    PRIMARY_KEYS,
-    TABLE_COLUMNS,
-    app,
-    quote_identifier,
-)
+from app.main import ENGINE, FOREIGN_KEYS, PRIMARY_KEYS, TABLE_COLUMNS, app, quote_identifier  # noqa: E402
 
 
 def create_test_schema():
@@ -68,56 +61,40 @@ def create_test_schema():
 
 
 @pytest.fixture(scope="module")
-def clients():
+def client():
     create_test_schema()
-    manager = TestClient(app)
-    manager.__enter__()
-    setup = manager.post(
-        "/api/setup",
-        json={
-            "username": "manager",
-            "password": "secure-manager-password",
-            "full_name": "Quản lý thử nghiệm",
-        },
-    )
-    assert setup.status_code == 200
-    employee_account = manager.post(
-        "/api/accounts",
-        json={
-            "username": "employee",
-            "password": "secure-employee-password",
-            "full_name": "Nhân viên thử nghiệm",
-            "role": "employee",
-            "employee_id": "1",
-        },
-    )
-    assert employee_account.status_code == 201
-    employee = TestClient(app)
-    employee.__enter__()
-    login = employee.post(
-        "/api/login",
-        json={"username": "employee", "password": "secure-employee-password"},
-    )
-    assert login.status_code == 200
-    yield manager, employee
-    employee.__exit__(None, None, None)
-    manager.__exit__(None, None, None)
+    test_client = TestClient(app)
+    test_client.__enter__()
+    yield test_client
+    test_client.__exit__(None, None, None)
     TEST_DIRECTORY.cleanup()
 
 
-def test_app_reads_existing_database_data_without_csv_import(clients):
-    manager, _ = clients
-    assert manager.get("/api/tables/Products").json()["total"] == 1
-    assert manager.get("/api/tables/Orders").json()["total"] == 1
-    table_keys = {
-        table["name"]: table["primary_key"]
-        for table in manager.get("/api/tables").json()
-    }
-    assert table_keys["Region"] == []
+def test_demo_and_data_apis_work_without_login(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert 'id="app-shell" class="app-shell"' in page.text
+    assert 'id="auth-screen"' not in page.text
+    assert client.get("/api/tables/Products").json()["total"] == 1
+    assert client.get("/api/tables/Orders").json()["total"] == 1
+    assert client.get("/api/reports").status_code == 200
+    assert client.get("/api/assistant-config").status_code == 200
+
+    with ENGINE.connect() as connection:
+        tables = set(main_module.inspect(connection).get_table_names())
+    assert "users" not in tables
+    assert "sessions" not in tables
 
 
-def test_binary_image_columns_are_excluded_from_table_responses(clients):
-    manager, _ = clients
+def test_login_and_account_routes_are_removed(client):
+    assert client.post("/api/login", json={}).status_code == 404
+    assert client.post("/api/setup", json={}).status_code == 404
+    assert client.post("/api/logout").status_code == 404
+    assert client.get("/api/me").status_code == 404
+    assert client.get("/api/accounts").status_code == 404
+
+
+def test_binary_image_columns_are_excluded_from_table_responses(client):
     with ENGINE.begin() as connection:
         connection.exec_driver_sql(
             "UPDATE Employees SET Photo = ? WHERE EmployeeID = ?", (b"\xff\x00", "1")
@@ -126,15 +103,15 @@ def test_binary_image_columns_are_excluded_from_table_responses(clients):
             "UPDATE Categories SET Picture = ? WHERE CategoryID = ?", (b"\x00\xff", "1")
         )
 
-    employees = manager.get("/api/tables/Employees?q=Test").json()
-    categories = manager.get("/api/tables/Categories").json()
+    employees = client.get("/api/tables/Employees?q=Test").json()
+    categories = client.get("/api/tables/Categories").json()
     assert "Photo" not in employees["columns"]
     assert "Photo" not in employees["rows"][0]
     assert "Picture" not in categories["columns"]
     assert "Picture" not in categories["rows"][0]
 
 
-def test_sqlserver_dialect_generates_sqlserver_schema_and_queries(monkeypatch):
+def test_sqlserver_dialect_generates_sqlserver_queries(monkeypatch):
     from sqlalchemy.dialects import mssql
 
     monkeypatch.setattr(main_module, "ENGINE", SimpleNamespace(dialect=mssql.dialect()))
@@ -143,35 +120,23 @@ def test_sqlserver_dialect_generates_sqlserver_schema_and_queries(monkeypatch):
     assert main_module.limit_suffix(10) == ""
     assert main_module.text_cast("Notes") == "CAST([Notes] AS NVARCHAR(MAX))"
     assert main_module.nullable_value(0) == 0
-    assert "OUTPUT INSERTED.id VALUES" in main_module.returning_identity(
-        "INSERT INTO [dbo].[users] ([username]) VALUES (?)", "id"
+    assert "OUTPUT INSERTED.[CustomerID] VALUES" in main_module.returning_identity(
+        "INSERT INTO [dbo].[Customers] ([CustomerID]) VALUES (?)", "CustomerID"
     )
 
-    class CaptureConnection:
-        statements = []
 
-        def execute(self, sql, parameters=()):
-            self.statements.append(sql)
-
-    connection = CaptureConnection()
-    main_module.create_app_tables(connection)
-    assert any("IDENTITY(1,1)" in statement for statement in connection.statements)
-    assert any("DATETIME2" in statement for statement in connection.statements)
-
-
-def test_tables_without_primary_keys_are_not_updated_or_deleted(clients):
-    manager, _ = clients
-    created = manager.post(
+def test_tables_without_primary_keys_are_not_updated_or_deleted(client):
+    created = client.post(
         "/api/tables/Region",
         json={"values": {"RegionID": "1", "RegionDescription": "Vùng thử nghiệm"}},
     )
     assert created.status_code == 201
-    update = manager.put(
+    update = client.put(
         "/api/tables/Region",
         json={"primary_key": {"RegionID": "1"}, "values": {"RegionDescription": "Đã sửa"}},
     )
     assert update.status_code == 409
-    delete = manager.request(
+    delete = client.request(
         "DELETE",
         "/api/tables/Region",
         json={"primary_key": {"RegionID": "1"}, "values": {}},
@@ -179,40 +144,15 @@ def test_tables_without_primary_keys_are_not_updated_or_deleted(clients):
     assert delete.status_code == 409
 
 
-def test_employee_can_read_allowed_data_but_not_manage_or_report(clients):
-    _, employee = clients
-    assert employee.get("/api/tables/Customers").status_code == 200
-    assert employee.get("/api/tables/Products").status_code == 200
-    assert employee.get("/api/tables/Employees").status_code == 403
-    assert employee.get("/api/reports").status_code == 403
-    assert employee.post(
-        "/api/tables/Customers",
-        json={"values": {"CustomerID": "TST01", "CompanyName": "Thử nghiệm"}},
-    ).status_code == 403
-
-
-def test_employee_creates_an_order_and_stock_is_decremented(clients):
-    _, employee = clients
-    response = employee.post(
-        "/api/orders",
-        json={"customer_id": "VINET", "items": [{"product_id": "1", "quantity": 2}]},
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["total"] == 36
-    products = employee.get("/api/tables/Products?q=Chai").json()["rows"]
-    assert int(products[0]["UnitsInStock"]) == 37
-    own_orders = employee.get("/api/tables/Orders").json()["rows"]
-    assert any(str(row["OrderID"]) == str(response.json()["order_id"]) for row in own_orders)
-
-
-def test_manager_can_create_update_and_delete_business_data(clients):
-    manager, _ = clients
-    created = manager.post(
+def test_all_business_tables_can_be_read_and_written_without_login(client):
+    tables = client.get("/api/tables").json()
+    assert {item["name"] for item in tables} == set(TABLE_COLUMNS)
+    created = client.post(
         "/api/tables/Customers",
         json={"values": {"CustomerID": "TST01", "CompanyName": "Công ty thử nghiệm"}},
     )
-    assert created.status_code == 201, created.text
-    updated = manager.put(
+    assert created.status_code == 201
+    updated = client.put(
         "/api/tables/Customers",
         json={
             "primary_key": {"CustomerID": "TST01"},
@@ -220,7 +160,7 @@ def test_manager_can_create_update_and_delete_business_data(clients):
         },
     )
     assert updated.status_code == 200
-    deleted = manager.request(
+    deleted = client.request(
         "DELETE",
         "/api/tables/Customers",
         json={"primary_key": {"CustomerID": "TST01"}, "values": {}},
@@ -228,42 +168,40 @@ def test_manager_can_create_update_and_delete_business_data(clients):
     assert deleted.status_code == 200
 
 
-def test_manager_delete_respects_relationships_and_can_view_reports(clients):
-    manager, _ = clients
-    response = manager.request(
+def test_new_orders_do_not_require_an_employee_login(client):
+    response = client.post(
+        "/api/orders",
+        json={"customer_id": "VINET", "items": [{"product_id": "1", "quantity": 2}]},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["total"] == 36
+    with ENGINE.connect() as connection:
+        employee_id = connection.exec_driver_sql(
+            "SELECT EmployeeID FROM Orders WHERE OrderID = ?",
+            (response.json()["order_id"],),
+        ).scalar_one()
+    assert employee_id is None
+    products = client.get("/api/tables/Products?q=Chai").json()["rows"]
+    assert int(products[0]["UnitsInStock"]) == 37
+
+
+def test_reports_include_all_orders_and_respect_relationships(client):
+    response = client.request(
         "DELETE",
         "/api/tables/Customers",
         json={"primary_key": {"CustomerID": "VINET"}, "values": {}},
     )
     assert response.status_code == 409
-    reports = manager.get("/api/reports")
+    reports = client.get("/api/reports")
     assert reports.status_code == 200
     assert reports.json()["orders"] >= 1
     assert any(row["year"] == "1996" for row in reports.json()["yearly"])
 
 
-def test_first_manager_setup_cannot_be_repeated(clients):
-    manager, _ = clients
-    response = manager.post(
-        "/api/setup",
-        json={
-            "username": "second-manager",
-            "password": "another-secure-password",
-            "full_name": "Quản lý thứ hai",
-        },
-    )
-    assert response.status_code == 409
-
-
-def test_assistant_reports_missing_provider_configuration(clients, monkeypatch):
-    manager, _ = clients
+def test_assistant_reports_missing_gemini_configuration(client, monkeypatch):
     monkeypatch.setenv("AI_CLOUD_API_KEY", "")
     monkeypatch.setenv("AI_CLOUD_MODEL", "gemini-2.5-flash")
-    config = manager.get("/api/assistant-config")
-    assert config.status_code == 200
-    assert config.json()["cloud_enabled"] is False
-    assert config.json()["cloud_model"] == "gemini-2.5-flash"
-    response = manager.post(
+    response = client.post(
         "/api/assistant",
         json={"provider": "cloud", "task": "sales_overview"},
     )
@@ -282,12 +220,11 @@ def test_cloud_client_defaults_to_google_gemini_endpoint(monkeypatch):
     assert model == "gemini-2.5-flash"
 
 
-def test_local_ai_does_not_fall_back_to_cloud(clients, monkeypatch):
-    manager, _ = clients
+def test_local_ai_does_not_fall_back_to_cloud(client, monkeypatch):
     monkeypatch.delenv("AI_LOCAL_MODEL", raising=False)
     monkeypatch.setenv("AI_CLOUD_API_KEY", "configured-cloud-key")
     monkeypatch.setenv("AI_CLOUD_MODEL", "configured-cloud-model")
-    response = manager.post(
+    response = client.post(
         "/api/assistant",
         json={"provider": "local", "message": "Tra cứu sản phẩm Chai"},
     )
@@ -295,8 +232,7 @@ def test_local_ai_does_not_fall_back_to_cloud(clients, monkeypatch):
     assert "AI_LOCAL_MODEL" in response.json()["detail"]
 
 
-def test_cloud_ai_receives_only_fixed_task_and_aggregate_data(clients, monkeypatch):
-    manager, _ = clients
+def test_cloud_ai_receives_only_fixed_task_and_aggregate_data(client, monkeypatch):
     captured = {}
 
     class FakeCompletions:
@@ -310,13 +246,11 @@ def test_cloud_ai_receives_only_fixed_task_and_aggregate_data(clients, monkeypat
                 ]
             )
 
-    client = SimpleNamespace(
-        chat=SimpleNamespace(completions=FakeCompletions())
-    )
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
     monkeypatch.setenv("AI_CLOUD_API_KEY", "test-key")
     monkeypatch.setenv("AI_CLOUD_MODEL", "test-model")
-    monkeypatch.setattr("app.main.build_ai_client", lambda _: (client, "test-model"))
-    response = manager.post(
+    monkeypatch.setattr("app.main.build_ai_client", lambda _: (fake_client, "test-model"))
+    response = client.post(
         "/api/assistant",
         json={
             "provider": "cloud",

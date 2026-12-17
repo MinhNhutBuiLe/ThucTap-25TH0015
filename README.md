@@ -1,98 +1,94 @@
 # QLBH Việt Nam
 
-Web app bán hàng dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. SQL Server là nguồn dữ liệu duy nhất khi chạy ứng dụng. Script T-SQL và dữ liệu mẫu nằm ở `database/QLBH-northwindDatabase.sql`. Các CSV và script MySQL không còn được app sử dụng.
+Demo quản lý bán hàng dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Khi mở trang, ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Mọi người có thể xem, thêm, sửa và xóa dữ liệu nghiệp vụ. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
 
-## Cài đặt và chạy
+SQL Server vẫn xác thực kết nối database bằng SQL Login trong `DATABASE_URL`. Tài khoản SQL này không phải tài khoản đăng nhập vào website.
 
-Yêu cầu Python 3.10+, Microsoft SQL Server, Git và Microsoft ODBC Driver 18 for SQL Server. SQL Server Management Studio (SSMS) được khuyến nghị để quản trị database.
+## Yêu cầu
 
-### 1. Lấy mã nguồn
+- Windows 10/11, Python 3.10+ và Git.
+- SQL Server Express với instance `SQLEXPRESS`.
+- Microsoft ODBC Driver 18 for SQL Server.
+- SSMS để nạp database và cấu hình SQL Login.
+- Ollama và model `qwen2.5:3b` nếu dùng Local AI.
 
-```bash
-git clone https://github.com/MinhNhutBuiLe/ThucTap-25TH0015.git
-cd ThucTap-25TH0015
-python -m venv .venv
-```
+## 1. Tạo database demo mới
 
-Kích hoạt môi trường ảo:
+Mở SSMS, kết nối tới `.\SQLEXPRESS` bằng Windows Authentication, rồi chạy `database/QLBH-northwindDatabase.sql`. Script tạo `QLBH_ThucHanh`, các bảng nghiệp vụ và dữ liệu Northwind mẫu. Chạy trên database mới: script xóa/tạo lại các bảng nghiệp vụ, vì vậy không chạy trên database đang có dữ liệu cần giữ.
 
-```bash
-# macOS / Linux
-source .venv/bin/activate
-
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-```
-
-Cài dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Cài Microsoft ODBC Driver 18 for SQL Server theo hệ điều hành nếu máy chưa có.
-
-### 2. Chuẩn bị database
-
-Mở `database/QLBH-northwindDatabase.sql` trong SSMS và chạy script. Script tạo/chọn database `QLBH_ThucHanh`, sau đó tạo các bảng, dữ liệu mẫu cùng các view/procedure nguồn. Chỉ chạy một lần vì script có lệnh xóa và tạo lại đối tượng.
-
-Tạo SQL login và user dành cho ứng dụng (đổi mật khẩu mẫu trước khi chạy):
+Script không tạo bảng `users` hoặc `sessions`; app không còn dùng các bảng đó. Nếu tái sử dụng database cũ và muốn xóa hai bảng đăng nhập cũ:
 
 ```sql
-CREATE LOGIN qlbh_app WITH PASSWORD = 'change-this-password';
-USE QLBH_ThucHanh;
-CREATE USER qlbh_app FOR LOGIN qlbh_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO qlbh_app;
-GRANT CREATE TABLE TO qlbh_app;
-GRANT ALTER ON SCHEMA::dbo TO qlbh_app;
+USE [QLBH_ThucHanh];
+DROP TABLE IF EXISTS dbo.sessions;
+DROP TABLE IF EXISTS dbo.users;
 ```
 
-App chỉ tạo hai bảng quản trị riêng `dbo.users` và `dbo.sessions`; các bảng QLBH phải được nạp trước.
+## 2. Tạo SQL Login cho ứng dụng
 
-### 3. Cấu hình kết nối
+Chạy lệnh sau trong SSMS bằng tài khoản quản trị SQL Server. Đổi mật khẩu mẫu. SQL Server cần bật SQL Server Authentication (Mixed Mode); khởi động lại dịch vụ SQLExpress nếu vừa đổi chế độ.
 
-```bash
-# macOS / Linux
-cp .env.example .env
+```sql
+USE [master];
+CREATE LOGIN [qlbh_app] WITH PASSWORD = 'ThayBangMatKhauManh!';
+GO
 
-# Windows PowerShell
+USE [QLBH_ThucHanh];
+CREATE USER [qlbh_app] FOR LOGIN [qlbh_app];
+GRANT CONNECT TO [qlbh_app];
+GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO [qlbh_app];
+GO
+```
+
+Ứng dụng chỉ đọc và thay đổi dữ liệu trong các bảng đã có, không tự tạo bảng quản trị hay thay đổi schema. Không cần cấp `db_owner`, `CREATE TABLE`, `ALTER` hoặc `REFERENCES` cho login runtime. Nếu login hoặc database user đã tồn tại, không chạy lại các lệnh `CREATE`; kiểm tra login được enable và database user được ánh xạ đúng login.
+
+## 3. Tạo môi trường Python và cấu hình
+
+Trong PowerShell, tại thư mục repo:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Sửa `DATABASE_URL` trong `.env` với máy chủ, SQL login và mật khẩu thực tế:
+Nếu PowerShell chặn kích hoạt venv, có thể chạy trực tiếp bằng `.\.venv\Scripts\python.exe` và `.\.venv\Scripts\uvicorn.exe`.
+
+Sửa `DATABASE_URL` trong `.env` với máy chủ, login và mật khẩu SQL Server:
 
 ```text
-DATABASE_URL=mssql+pyodbc://qlbh_app:change-this-password@localhost/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+DATABASE_URL=mssql+pyodbc://qlbh_app:<mat-khau-url-encode>@localhost/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
 ```
 
-Nếu dùng instance như `SQLEXPRESS`, thay `localhost` bằng `localhost%5CSQLEXPRESS`. Mật khẩu có ký tự đặc biệt trong URL cần được URL-encode. `TrustServerCertificate=yes` phù hợp cho phát triển cục bộ; triển khai thực tế nên cấu hình chứng chỉ TLS hợp lệ. Không đưa `.env` chứa thông tin xác thực lên GitHub; file này đã được gitignore.
+Với SQLExpress trên máy hiện tại, dùng `localhost\SQLEXPRESS` thay cho `localhost`:
 
-### 4. (Tùy chọn) Local AI và Gemini
+```text
+DATABASE_URL=mssql+pyodbc://qlbh_app:<mat-khau-url-encode>@localhost\SQLEXPRESS/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+```
 
-Để dùng Local AI, cài Ollama theo hướng dẫn tại [ollama.com/download](https://ollama.com/download), chạy `ollama pull qwen2.5:3b` và đảm bảo Ollama đang chạy tại URL cấu hình trong `.env`. Nếu model hoặc URL khác, sửa `AI_LOCAL_MODEL`/`AI_LOCAL_BASE_URL`.
+Giữ dấu `\` nguyên dạng, không đổi thành `%5C`. Nếu mật khẩu có ký tự đặc biệt như `@`, `:`, `/`, `?`, `#`, `%`, hãy URL-encode mật khẩu. Không chia sẻ hoặc commit `.env`; file này được gitignore.
 
-Gemini API là tùy chọn. Cấu hình mẫu đã đặt endpoint tương thích OpenAI của Google và model `gemini-2.5-flash`; `AI_CLOUD_API_KEY` được để trống nên Gemini chưa được bật. Khi sẵn sàng, tạo API key trong Google AI Studio rồi tự điền vào biến này trong `.env`. Gemini chỉ nhận yêu cầu phân tích cố định và số liệu tổng hợp khi người dùng chủ động chọn; không gửi thông tin định danh, dữ liệu chi tiết hoặc lịch sử chat.
+## 4. Khởi chạy
 
-### 5. Khởi chạy
+Đảm bảo dịch vụ SQL Server (SQLEXPRESS) đang chạy. Nếu dùng Ollama, chạy `ollama pull qwen2.5:3b` một lần và bật Ollama.
 
-Từ thư mục dự án, trong môi trường ảo:
-
-```bash
+```powershell
+.\.venv\Scripts\Activate.ps1
 uvicorn app.main:app --reload
 ```
 
-Mở `http://127.0.0.1:8000` và tạo tài khoản **Quản lý** đầu tiên. Quản lý có thể tạo tài khoản Nhân viên và gắn với hồ sơ nhân viên.
+Mở `http://127.0.0.1:8000`. Trang demo tải trực tiếp; không cần tạo tài khoản. Nếu kết nối SQL lỗi, xem traceback ở cửa sổ Uvicorn và kiểm tra server/instance, Mixed Mode, SQL Login, tên database và ODBC Driver 18.
 
-## Tính năng và kiểm tra
+## AI tùy chọn
 
-Nhân viên xem khách hàng/sản phẩm, tạo đơn và xem đơn của mình. Quản lý quản lý dữ liệu nghiệp vụ có khóa chính, tài khoản truy cập và báo cáo. Với bảng phụ không khai báo khóa chính trong schema nguồn, app cho xem/thêm nhưng khóa thao tác sửa/xóa để tránh cập nhật nhầm nhiều dòng. Chạy kiểm thử:
+Local AI mặc định dùng Ollama tại `http://127.0.0.1:11434/v1` với model `qwen2.5:3b`. Gemini chưa bật vì `AI_CLOUD_API_KEY` được để trống trong `.env.example`. Khi chủ động cấu hình Gemini, app chỉ gửi các yêu cầu phân tích mẫu và số liệu tổng hợp.
 
-```bash
-pytest
+## Kiểm tra
+
+```powershell
+python -m pytest
 ```
 
-Kiểm thử dùng SQLite tạm để kiểm tra logic; môi trường chạy thực tế cần SQL Server và ODBC Driver 18.
-
-## Triển khai
-
-Đây là cấu hình phát triển/demo. Khi triển khai thực tế, dùng HTTPS (`COOKIE_SECURE=1`), giữ thông tin kết nối DB và khóa Cloud trong secret manager, sao lưu SQL Server và rà soát bảo mật/phân quyền theo chính sách tổ chức.
+Tests dùng SQLite tạm để kiểm tra logic ứng dụng; chạy demo thực tế cần SQL Server Express và ODBC Driver 18.

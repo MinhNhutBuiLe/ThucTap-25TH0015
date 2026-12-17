@@ -1,4 +1,3 @@
-const roleNames = { manager: "Quản lý", employee: "Nhân viên" };
 const tableNames = {
   Employees: "Nhân viên", Categories: "Danh mục", Customers: "Khách hàng",
   Shippers: "Đơn vị vận chuyển", Suppliers: "Nhà cung cấp", Orders: "Đơn hàng",
@@ -30,12 +29,11 @@ const columnNames = {
 const pageTitles = {
   dashboard: "Tổng quan", orders: "Đơn hàng", customers: "Khách hàng",
   products: "Sản phẩm", data: "Quản lý dữ liệu", reports: "Báo cáo",
-  accounts: "Tài khoản", assistant: "Trợ lý AI",
+  assistant: "Trợ lý AI",
 };
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
-let currentUser = null;
 let tableMetadata = [];
-let selectedManagerTable = null;
+let selectedTable = null;
 let editingRecord = null;
 let chatHistory = [];
 
@@ -48,46 +46,19 @@ const labelFor = (value) => columnNames[value] || value;
 
 async function api(path, options = {}) {
   const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers };
-  const response = await fetch(path, { credentials: "same-origin", ...options, headers });
+  const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 401 && currentUser) showAuth(false);
-    throw new Error(body.detail || `Lỗi ${response.status}`);
-  }
+  if (!response.ok) throw new Error(body.detail || `Lỗi ${response.status}`);
   return body;
 }
 
-function showAuth(setup) {
-  currentUser = null;
-  $("#app-shell").hidden = true;
-  $("#auth-screen").hidden = false;
-  $("#auth-title").textContent = setup ? "Thiết lập tài khoản" : "Chào mừng trở lại";
-  $("#auth-subtitle").textContent = setup
-    ? "Tạo tài khoản Quản lý đầu tiên để khởi tạo hệ thống."
-    : "Đăng nhập để tiếp tục làm việc.";
-  $("#auth-submit").textContent = setup ? "Tạo tài khoản Quản lý" : "Đăng nhập";
-  $("#full-name-field").hidden = !setup;
-  $("#setup-note").hidden = !setup;
-  $("#auth-form").dataset.setup = String(setup);
-  $("#auth-error").textContent = "";
-  $("#auth-form").reset();
-}
-
-async function enterApp(user) {
-  currentUser = user;
-  $("#auth-screen").hidden = true;
-  $("#app-shell").hidden = false;
-  $("#user-name").textContent = user.full_name;
-  $("#user-role").textContent = roleNames[user.role];
-  $("#user-avatar").textContent = (user.full_name || user.username).trim().charAt(0).toUpperCase();
-  $("#welcome-title").textContent = `Xin chào, ${user.full_name.split(" ").at(-1)}`;
+async function enterDemo() {
+  const config = await api("/api/assistant-config");
   $("#today").textContent = new Intl.DateTimeFormat("vi-VN", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   }).format(new Date());
-  $$(".manager-only").forEach((item) => { item.hidden = user.role !== "manager"; });
   tableMetadata = await api("/api/tables");
-  const aiConfig = await api("/api/assistant-config");
-  if (aiConfig.default_provider === "cloud" && aiConfig.cloud_enabled) {
+  if (config.default_provider === "cloud" && config.cloud_enabled) {
     $("#ai-provider").value = "cloud";
   }
   updateAiMode();
@@ -95,24 +66,17 @@ async function enterApp(user) {
   await loadTableView("customers");
   await loadTableView("products");
   await loadOrders();
-  if (user.role === "manager") {
-    populateManagerTables();
-    await loadReports();
-    await loadAccounts();
-  }
+  populateTables();
+  await loadReports();
   await showView("dashboard");
 }
 
 async function showView(name) {
-  if (name === "data" && currentUser.role !== "manager") return;
-  if (name === "reports" && currentUser.role !== "manager") return;
-  if (name === "accounts" && currentUser.role !== "manager") return;
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `view-${name}`));
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
   $("#page-title").textContent = pageTitles[name] || "QLBH";
-  if (name === "data") await loadManagerTable();
+  if (name === "data") await loadDataTable();
   if (name === "reports") await loadReports();
-  if (name === "accounts") await loadAccounts();
   if (name === "orders") await prepareOrderForm();
 }
 
@@ -121,10 +85,9 @@ async function loadDashboard() {
   const cards = [
     ["Khách hàng", data.counts.customers, "♙", "blue", "Hồ sơ trong hệ thống"],
     ["Sản phẩm", data.counts.products, "▦", "violet", "Mặt hàng đang quản lý"],
-    [currentUser.role === "manager" ? "Tổng đơn hàng" : "Đơn của bạn", data.counts.orders, "▤", "orange", "Đơn hàng đã ghi nhận"],
+    ["Tổng đơn hàng", data.counts.orders, "▤", "orange", "Đơn hàng đã ghi nhận"],
   ];
-  if (currentUser.role === "manager") cards.push(["Doanh thu", currency.format(data.revenue), "$", "green", "Toàn bộ đơn hàng"]);
-  else cards.push(["Doanh số của bạn", currency.format(data.my_sales), "$", "green", "Theo đơn do bạn tạo"]);
+  cards.push(["Doanh thu", currency.format(data.revenue), "$", "green", "Toàn bộ đơn hàng"]);
   $("#dashboard-stats").innerHTML = cards.map(([label, value, icon, color, caption]) =>
     `<article class="stat-card"><div class="stat-card-top"><span>${escapeHtml(label)}</span><span class="stat-icon ${color}">${icon}</span></div><p class="stat-number">${escapeHtml(value)}</p><p class="stat-caption">${escapeHtml(caption)}</p></article>`,
   ).join("");
@@ -140,7 +103,7 @@ function visibleColumns(columns) {
 function renderTable(container, data, options = {}) {
   const columns = visibleColumns(data.columns || []);
   const rows = data.rows || [];
-  const canEdit = options.manager && data.table?.primary_key?.length > 0;
+  const canEdit = options.editable && data.table?.primary_key?.length > 0;
   const actions = canEdit ? "<th>Thao tác</th>" : "";
   const header = columns.map((col) => `<th>${escapeHtml(labelFor(col))}</th>`).join("");
   const body = rows.map((row) => {
@@ -160,7 +123,7 @@ function renderTable(container, data, options = {}) {
     clearTimeout(debounce);
     debounce = setTimeout(() => options.onSearch?.(input.value), 250);
   });
-  if (options.manager) {
+  if (options.editable) {
     container.querySelectorAll("[data-action]").forEach((button) => {
       button.addEventListener("click", async () => {
         const row = JSON.parse(button.dataset.row);
@@ -212,24 +175,24 @@ function addOrderItem(products) {
   $("#order-items").append(row);
 }
 
-function populateManagerTables() {
-  const previous = $("#data-table-select").value || selectedManagerTable;
+function populateTables() {
+  const previous = $("#data-table-select").value || selectedTable;
   $("#data-table-select").innerHTML = tableMetadata.map((table) =>
     `<option value="${escapeHtml(table.name)}">${escapeHtml(tableNames[table.name] || table.name)} (${table.count})</option>`,
   ).join("");
-  selectedManagerTable = tableMetadata.some((table) => table.name === previous)
+  selectedTable = tableMetadata.some((table) => table.name === previous)
     ? previous
     : tableMetadata[0]?.name;
-  $("#data-table-select").value = selectedManagerTable || "";
+  $("#data-table-select").value = selectedTable || "";
 }
 
-async function loadManagerTable(query = "") {
-  selectedManagerTable = $("#data-table-select").value || selectedManagerTable;
-  if (!selectedManagerTable) return;
-  const data = await api(`/api/tables/${encodeURIComponent(selectedManagerTable)}?limit=100&q=${encodeURIComponent(query)}`);
-  renderTable($("#manager-table"), data, {
-    manager: true, table: selectedManagerTable, query,
-    onSearch: (q) => loadManagerTable(q),
+async function loadDataTable(query = "") {
+  selectedTable = $("#data-table-select").value || selectedTable;
+  if (!selectedTable) return;
+  const data = await api(`/api/tables/${encodeURIComponent(selectedTable)}?limit=100&q=${encodeURIComponent(query)}`);
+  renderTable($("#data-table"), data, {
+    editable: true, table: selectedTable, query,
+    onSearch: (q) => loadDataTable(q),
   });
 }
 
@@ -262,9 +225,9 @@ async function deleteRecord(table, row) {
     await api(`/api/tables/${encodeURIComponent(table)}`, {
       method: "DELETE", body: JSON.stringify({ values: {}, primary_key: primaryKey }),
     });
-    await loadManagerTable();
+    await loadDataTable();
     tableMetadata = await api("/api/tables");
-    populateManagerTables();
+    populateTables();
     await loadDashboard();
   } catch (error) {
     window.alert(error.message);
@@ -297,23 +260,6 @@ async function loadReports() {
     </div>`;
 }
 
-async function loadAccounts() {
-  const [accounts, employees] = await Promise.all([
-    api("/api/accounts"), api("/api/tables/Employees?limit=200"),
-  ]);
-  $("#account-employee").innerHTML = `<option value="">Chọn hồ sơ nhân viên</option>` + employees.rows.map((item) =>
-    `<option value="${escapeHtml(item.EmployeeID)}">${escapeHtml(item.FirstName)} ${escapeHtml(item.LastName)} — #${escapeHtml(item.EmployeeID)}</option>`,
-  ).join("");
-  $("#account-list").innerHTML = accounts.length ? `<div class="account-list">${accounts.map((account) =>
-    `<div class="account-row"><div class="avatar">${escapeHtml(account.full_name.charAt(0).toUpperCase())}</div><span class="account-row-copy"><b>${escapeHtml(account.full_name)} · ${escapeHtml(account.username)}</b><small>${account.employee_id ? `Mã nhân viên: ${escapeHtml(account.employee_id)}` : "Chưa gắn hồ sơ nhân viên"}</small></span><span class="role-pill ${account.role}">${escapeHtml(roleNames[account.role])}</span>${account.id !== currentUser.id ? `<button class="table-action danger" data-delete-account="${account.id}">Xóa</button>` : ""}</div>`,
-  ).join("")}</div>` : `<div class="empty-state">Chưa có tài khoản.</div>`;
-  $$("[data-delete-account]").forEach((button) => button.addEventListener("click", async () => {
-    if (!window.confirm("Xóa tài khoản này?")) return;
-    try { await api(`/api/accounts/${button.dataset.deleteAccount}`, { method: "DELETE" }); await loadAccounts(); }
-    catch (error) { window.alert(error.message); }
-  }));
-}
-
 function addChatMessage(role, text) {
   const item = document.createElement("div");
   item.className = `chat-message ${role === "user" ? "user-message" : "assistant-message"}`;
@@ -330,37 +276,17 @@ function addChatMessage(role, text) {
   $("#chat-messages").scrollTop = $("#chat-messages").scrollHeight;
 }
 
-$("#auth-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  const setup = event.currentTarget.dataset.setup === "true";
-  const payload = { username: form.get("username"), password: form.get("password") };
-  if (setup) payload.full_name = form.get("full_name");
-  $("#auth-error").textContent = "";
-  try {
-    const result = await api(setup ? "/api/setup" : "/api/login", {
-      method: "POST", body: JSON.stringify(payload),
-    });
-    await enterApp(result.user);
-  } catch (error) { $("#auth-error").textContent = error.message; }
-});
-
-$("#logout-button").addEventListener("click", async () => {
-  await api("/api/logout", { method: "POST" });
-  showAuth(false);
-});
-
 $("#main-nav").addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
-  if (button && currentUser) showView(button.dataset.view);
+  if (button) showView(button.dataset.view);
 });
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
-  if (button && currentUser && !button.classList.contains("nav-item")) showView(button.dataset.view);
+  if (button && !button.classList.contains("nav-item")) showView(button.dataset.view);
 });
 
-$("#data-table-select").addEventListener("change", () => loadManagerTable());
-$("#add-record").addEventListener("click", () => openRecordDialog(selectedManagerTable));
+$("#data-table-select").addEventListener("change", () => loadDataTable());
+$("#add-record").addEventListener("click", () => openRecordDialog(selectedTable));
 $("#dialog-close").addEventListener("click", closeRecordDialog);
 $("#dialog-cancel").addEventListener("click", closeRecordDialog);
 $("#record-dialog").addEventListener("click", (event) => {
@@ -368,7 +294,7 @@ $("#record-dialog").addEventListener("click", (event) => {
 });
 $("#record-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const metadata = tableMetadata.find((item) => item.name === selectedManagerTable);
+  const metadata = tableMetadata.find((item) => item.name === selectedTable);
   const formData = new FormData(event.currentTarget);
   const values = Object.fromEntries(formData.entries());
   const primaryKey = editingRecord
@@ -376,14 +302,14 @@ $("#record-form").addEventListener("submit", async (event) => {
     : null;
   $("#record-error").textContent = "";
   try {
-    await api(`/api/tables/${encodeURIComponent(selectedManagerTable)}`, {
+    await api(`/api/tables/${encodeURIComponent(selectedTable)}`, {
       method: editingRecord ? "PUT" : "POST",
       body: JSON.stringify({ values, primary_key: primaryKey }),
     });
     closeRecordDialog();
-    await loadManagerTable();
+    await loadDataTable();
     tableMetadata = await api("/api/tables");
-    populateManagerTables();
+    populateTables();
     await loadDashboard();
   } catch (error) { $("#record-error").textContent = error.message; }
 });
@@ -411,25 +337,6 @@ $("#order-form").addEventListener("submit", async (event) => {
 $("#add-order-item").addEventListener("click", () => {
   const products = JSON.parse($("#order-form").dataset.products || "[]");
   addOrderItem(products);
-});
-
-$("#account-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-  $("#account-message").textContent = "";
-  try {
-    await api("/api/accounts", { method: "POST", body: JSON.stringify(values) });
-    event.currentTarget.reset();
-    $("#account-message").style.color = "#27845f";
-    $("#account-message").textContent = "Đã tạo tài khoản.";
-    await loadAccounts();
-  } catch (error) {
-    $("#account-message").style.color = "";
-    $("#account-message").textContent = error.message;
-  }
-});
-$("#account-form [name=role]").addEventListener("change", (event) => {
-  $("#employee-id-field").hidden = event.target.value !== "employee";
 });
 
 $("#chat-form").addEventListener("submit", async (event) => {
@@ -479,17 +386,12 @@ function updateAiMode() {
 $("#ai-provider").addEventListener("change", updateAiMode);
 
 async function initialize() {
-  $("#today").textContent = new Intl.DateTimeFormat("vi-VN", { dateStyle: "long" }).format(new Date());
   try {
-    const user = await api("/api/me");
-    await enterApp(user);
-  } catch {
-    const status = await api("/api/setup-status");
-    showAuth(status.needs_manager_setup);
+    await enterDemo();
+  } catch (error) {
+    $("#app-error").hidden = false;
+    $("#app-error").textContent = `Không tải được dữ liệu demo: ${error.message}`;
   }
 }
 
-initialize().catch((error) => {
-  $("#auth-screen").hidden = false;
-  $("#auth-error").textContent = error.message;
-});
+initialize();

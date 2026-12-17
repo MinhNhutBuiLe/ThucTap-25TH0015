@@ -8,30 +8,7 @@
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
-    <main id="auth-screen" class="auth-screen" hidden>
-      <section class="auth-card">
-        <div class="brand-mark">Q</div>
-        <p class="eyebrow">QUẢN LÝ BÁN HÀNG</p>
-        <h1 id="auth-title">Chào mừng trở lại</h1>
-        <p id="auth-subtitle" class="muted">Đăng nhập để tiếp tục làm việc.</p>
-        <form id="auth-form" class="stack-form">
-          <label id="full-name-field" hidden>Họ tên
-            <input name="full_name" autocomplete="name" maxlength="120">
-          </label>
-          <label>Tên đăng nhập
-            <input name="username" autocomplete="username" required maxlength="80">
-          </label>
-          <label>Mật khẩu
-            <input name="password" type="password" autocomplete="current-password" required minlength="10">
-          </label>
-          <button class="button primary wide" type="submit" id="auth-submit">Đăng nhập</button>
-          <p id="auth-error" class="form-error" role="alert"></p>
-        </form>
-        <p id="setup-note" class="setup-note" hidden>Tài khoản đầu tiên sẽ có quyền Quản lý. Hãy lưu thông tin đăng nhập an toàn.</p>
-      </section>
-    </main>
-
-    <div id="app-shell" class="app-shell" hidden>
+    <div id="app-shell" class="app-shell">
       <aside class="sidebar">
         <a class="brand" href="#" data-view="dashboard">
           <span class="brand-mark">Q</span><span>QLBH <small>VIỆT NAM</small></span>
@@ -42,16 +19,14 @@
           <button class="nav-item" data-view="orders"><span>▤</span>Đơn hàng</button>
           <button class="nav-item" data-view="customers"><span>♙</span>Khách hàng</button>
           <button class="nav-item" data-view="products"><span>▦</span>Sản phẩm</button>
-          <button class="nav-item manager-only" data-view="data" hidden><span>▧</span>Quản lý dữ liệu</button>
-          <button class="nav-item manager-only" data-view="reports" hidden><span>▥</span>Báo cáo</button>
-          <button class="nav-item manager-only" data-view="accounts" hidden><span>♧</span>Tài khoản</button>
+          <button class="nav-item" data-view="data"><span>▧</span>Quản lý dữ liệu</button>
+          <button class="nav-item" data-view="reports"><span>▥</span>Báo cáo</button>
           <button class="nav-item" data-view="assistant"><span>✦</span>Trợ lý AI <i class="new-tag">AI</i></button>
         </nav>
         <div class="sidebar-bottom">
           <div class="user-card">
-            <div class="avatar" id="user-avatar">U</div>
-            <div class="user-card-copy"><strong id="user-name">Người dùng</strong><small id="user-role">Nhân viên</small></div>
-            <button class="icon-button" id="logout-button" title="Đăng xuất" aria-label="Đăng xuất">↗</button>
+            <div class="avatar">D</div>
+            <div class="user-card-copy"><strong>QLBH Demo</strong><small>Chế độ dùng thử</small></div>
           </div>
         </div>
       </aside>
@@ -61,9 +36,10 @@
           <div><p class="eyebrow">QUẢN LÝ BÁN HÀNG</p><h1 id="page-title">Tổng quan</h1></div>
           <div class="topbar-right"><span class="today" id="today"></span><span class="status-dot"></span></div>
         </header>
+        <p id="app-error" class="form-error" role="alert" hidden></p>
         <section id="view-dashboard" class="view active">
           <div class="welcome-row">
-            <div><h2 id="welcome-title">Xin chào</h2><p class="muted">Đây là tình hình kinh doanh của bạn.</p></div>
+            <div><h2>Chào mừng đến với bản demo</h2><p class="muted">Đây là tình hình kinh doanh hiện tại.</p></div>
             <button class="button primary" data-view="orders">＋ Tạo đơn hàng</button>
           </div>
           <div class="stat-grid" id="dashboard-stats"></div>
@@ -107,34 +83,17 @@
           <div class="section-intro"><div><h2>Quản lý dữ liệu</h2><p class="muted">Thêm, chỉnh sửa hoặc xóa dữ liệu nghiệp vụ.</p></div></div>
           <article class="panel">
             <div class="toolbar"><label class="table-picker">Bảng dữ liệu<select id="data-table-select"></select></label><button class="button primary" id="add-record">＋ Thêm bản ghi</button></div>
-            <div id="manager-table"></div>
+            <div id="data-table"></div>
           </article>
         </section>
         <section id="view-reports" class="view">
           <div class="section-intro"><div><h2>Báo cáo kinh doanh</h2><p class="muted">Tổng hợp doanh thu, sản phẩm và khách hàng.</p></div></div>
           <div id="report-content"></div>
         </section>
-        <section id="view-accounts" class="view">
-          <div class="section-intro"><div><h2>Tài khoản truy cập</h2><p class="muted">Tạo tài khoản Nhân viên hoặc Quản lý.</p></div></div>
-          <div class="content-grid account-grid">
-            <article class="panel">
-              <div class="panel-heading"><div><h3>Tạo tài khoản</h3><p class="muted">Tài khoản Nhân viên cần gắn hồ sơ nhân viên.</p></div></div>
-              <form id="account-form" class="stack-form">
-                <label>Họ tên<input name="full_name" required maxlength="120"></label>
-                <label>Tên đăng nhập<input name="username" required maxlength="80"></label>
-                <label>Mật khẩu (tối thiểu 10 ký tự)<input name="password" type="password" required minlength="10"></label>
-                <label>Vai trò<select name="role"><option value="employee">Nhân viên</option><option value="manager">Quản lý</option></select></label>
-                <label id="employee-id-field">Hồ sơ nhân viên<select name="employee_id" id="account-employee"></select></label>
-                <button class="button primary" type="submit">Tạo tài khoản</button><p id="account-message" class="form-error" role="alert"></p>
-              </form>
-            </article>
-            <article class="panel"><div class="panel-heading"><div><h3>Người dùng</h3><p class="muted">Tài khoản đã được cấp quyền.</p></div></div><div id="account-list"></div></article>
-          </div>
-        </section>
         <section id="view-assistant" class="view">
           <div class="section-intro"><div><h2>Trợ lý AI</h2><p class="muted">Hỏi về sản phẩm, khách hàng và số liệu bán hàng.</p></div><span class="ai-badge">✦ Chỉ đọc dữ liệu</span></div>
           <article class="panel chat-panel">
-            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Local AI có thể tra cứu dữ liệu bán hàng được phân quyền. Gemini chỉ phân tích số liệu tổng hợp theo mẫu có sẵn.</p></div></div>
+            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Local AI có thể tra cứu dữ liệu bán hàng. Gemini chỉ phân tích số liệu tổng hợp theo mẫu có sẵn.</p></div></div>
             <form id="chat-form" class="chat-form">
               <select id="ai-provider" aria-label="Chọn AI"><option value="local">Local AI · Ollama</option><option value="cloud">Gemini · chỉ số liệu tổng hợp</option></select>
               <select id="cloud-task" aria-label="Chọn nội dung phân tích" hidden>
