@@ -1,8 +1,6 @@
-# Northwind Database Lab
+# Northwind Sales Demo
 
-Ứng dụng học và khám phá cơ sở dữ liệu mẫu Northwind bằng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Giao diện giới thiệu các bảng, khóa chính/khóa ngoại, cung cấp ví dụ truy vấn SQL Server để sao chép chạy trong SSMS, cùng một số báo cáo dữ liệu. Trang mở thẳng vào demo; không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Có thể xem, thêm, sửa và xóa dữ liệu. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
-
-Các ví dụ SQL trong giao diện là truy vấn đọc dữ liệu và dùng đúng tên bảng Northwind, bao gồm `[Order Details]` và `Region`. Giao diện không thực thi truy vấn SQL tùy ý.
+Demo quản lý bộ dữ liệu bán hàng Northwind dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Khi mở trang, ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Mọi người có thể xem, thêm, sửa và xóa dữ liệu nghiệp vụ. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
 
 SQL Server vẫn xác thực kết nối database bằng SQL Login trong `DATABASE_URL`. Tài khoản SQL này không phải tài khoản đăng nhập vào website.
 

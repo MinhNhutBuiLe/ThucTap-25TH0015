@@ -4,22 +4,23 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f7fb">
-    <title>Northwind Database Lab</title>
+    <title>Northwind Sales Demo</title>
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
     <div id="app-shell" class="app-shell">
       <aside class="sidebar">
         <a class="brand" href="#" data-view="dashboard">
-          <span class="brand-mark">N</span><span>Northwind <small>DATABASE LAB</small></span>
+          <span class="brand-mark">N</span><span>Northwind <small>SALES DEMO</small></span>
         </a>
         <div class="nav-label">Không gian làm việc</div>
         <nav id="main-nav">
-          <button class="nav-item active" data-view="dashboard"><span>◫</span>Tổng quan DB</button>
-          <button class="nav-item" data-view="data"><span>▧</span>Bảng & quan hệ</button>
-          <button class="nav-item" data-view="sql"><span>⌘</span>Học SQL</button>
+          <button class="nav-item active" data-view="dashboard"><span>◫</span>Tổng quan</button>
           <button class="nav-item" data-view="orders"><span>▤</span>Đơn hàng</button>
-          <button class="nav-item" data-view="reports"><span>▥</span>Phân tích dữ liệu</button>
+          <button class="nav-item" data-view="customers"><span>♙</span>Khách hàng</button>
+          <button class="nav-item" data-view="products"><span>▦</span>Sản phẩm</button>
+          <button class="nav-item" data-view="data"><span>▧</span>Quản lý dữ liệu</button>
+          <button class="nav-item" data-view="reports"><span>▥</span>Báo cáo</button>
           <button class="nav-item" data-view="assistant"><span>✦</span>Trợ lý AI <i class="new-tag">AI</i></button>
         </nav>
         <div class="sidebar-bottom">
@@ -32,26 +33,26 @@
 
       <main class="main-content">
         <header class="topbar">
-          <div><p class="eyebrow">NORTHWIND · DATABASE LAB</p><h1 id="page-title">Tổng quan DB</h1></div>
+          <div><p class="eyebrow">NORTHWIND · DEMO BÁN HÀNG</p><h1 id="page-title">Tổng quan</h1></div>
           <div class="topbar-right"><span class="today" id="today"></span><span class="status-dot"></span></div>
         </header>
         <p id="app-error" class="form-error" role="alert" hidden></p>
         <section id="view-dashboard" class="view active">
           <div class="welcome-row">
-            <div><h2>Khám phá cơ sở dữ liệu Northwind</h2><p class="muted">Bộ dữ liệu mẫu về công ty, sản phẩm và đơn hàng; thực hành thiết kế quan hệ, JOIN và phân tích dữ liệu trong SSMS.</p></div>
-            <button class="button primary" data-view="sql">Mở bài tập SQL</button>
+            <div><h2>Dữ liệu bán hàng Northwind</h2><p class="muted">Bộ dữ liệu mẫu; phần lớn đơn hàng là dữ liệu lịch sử. Đơn giá và doanh thu tính bằng USD.</p></div>
+            <button class="button primary" data-view="orders">＋ Tạo đơn hàng</button>
           </div>
           <div class="stat-grid" id="dashboard-stats"></div>
           <div class="content-grid">
             <article class="panel">
-              <div class="panel-heading"><div><h3>Lược đồ quan hệ</h3><p class="muted">Các khóa ngoại nối những bảng Northwind</p></div><button class="text-button" data-view="data">Mở bảng →</button></div>
-              <div id="schema-relationships" class="relationship-list"></div>
+              <div class="panel-heading"><div><h3>Sản phẩm cần nhập thêm</h3><p class="muted">Tồn kho chạm mức đặt hàng lại</p></div><button class="text-button" data-view="products">Xem sản phẩm →</button></div>
+              <div id="low-stock-list" class="stock-list"></div>
             </article>
             <article class="panel quick-panel">
-              <div class="panel-heading"><div><h3>Bạn có thể thực hành</h3><p class="muted">Schema thật, truy vấn đọc dữ liệu</p></div></div>
-              <button class="quick-link" data-view="data"><span class="quick-icon violet">▦</span><span><b>Khám phá bảng và khóa</b><small>PK, FK, cột và dữ liệu mẫu</small></span><i>→</i></button>
-              <button class="quick-link" data-view="sql"><span class="quick-icon blue">⌘</span><span><b>SELECT, JOIN, GROUP BY</b><small>Mở ví dụ truy vấn Northwind</small></span><i>→</i></button>
-              <button class="quick-link" data-view="assistant"><span class="quick-icon orange">✦</span><span><b>Hỏi trợ lý Northwind</b><small>Tra cứu dữ liệu bằng tiếng Việt</small></span><i>→</i></button>
+              <div class="panel-heading"><div><h3>Lối tắt</h3><p class="muted">Các tác vụ thường dùng</p></div></div>
+              <button class="quick-link" data-view="orders"><span class="quick-icon violet">＋</span><span><b>Tạo đơn hàng mới</b><small>Ghi nhận đơn bán hàng</small></span><i>→</i></button>
+              <button class="quick-link" data-view="customers"><span class="quick-icon blue">♙</span><span><b>Tra cứu khách hàng</b><small>Tìm thông tin khách hàng</small></span><i>→</i></button>
+              <button class="quick-link" data-view="assistant"><span class="quick-icon orange">✦</span><span><b>Hỏi trợ lý AI</b><small>Tra cứu nhanh dữ liệu bán hàng</small></span><i>→</i></button>
             </article>
           </div>
         </section>
@@ -79,67 +80,14 @@
           <div id="orders-table"></div>
         </section>
         <section id="view-data" class="view">
-          <div class="section-intro"><div><h2>Khám phá bảng & quan hệ</h2><p class="muted">Duyệt schema Northwind: khóa chính, khóa ngoại, cột và dữ liệu. Có thể chỉnh sửa dữ liệu để thử nghiệm.</p></div></div>
+          <div class="section-intro"><div><h2>Quản lý dữ liệu</h2><p class="muted">Thêm, chỉnh sửa hoặc xóa dữ liệu nghiệp vụ.</p></div></div>
           <article class="panel">
-            <div class="toolbar"><label class="table-picker">Chọn bảng<select id="data-table-select"></select></label><button class="button primary" id="add-record">＋ Thêm dòng thử nghiệm</button></div>
-            <div id="table-schema" class="schema-summary"></div>
+            <div class="toolbar"><label class="table-picker">Bảng dữ liệu<select id="data-table-select"></select></label><button class="button primary" id="add-record">＋ Thêm bản ghi</button></div>
             <div id="data-table"></div>
           </article>
         </section>
-        <section id="view-sql" class="view">
-          <div class="section-intro"><div><h2>Học & thực hành SQL Server</h2><p class="muted">Ví dụ dùng đúng tên bảng/cột trong Northwind. Sao chép và chạy trong SSMS trên database demo.</p></div><span class="ai-badge">SELECT · chỉ đọc</span></div>
-          <div class="sql-learning-grid">
-            <article class="panel sql-example">
-              <div class="panel-heading"><div><h3>1. Lọc và sắp xếp · WHERE / ORDER BY</h3><p class="muted">Tìm sản phẩm còn hàng, giá cao trước.</p></div><button class="text-button" data-copy-query="sql-select">Sao chép</button></div>
-              <pre><code id="sql-select">SELECT ProductID, ProductName, UnitPrice, UnitsInStock
-FROM Products
-WHERE Discontinued = 0 AND UnitsInStock &gt; 0
-ORDER BY UnitPrice DESC;</code></pre>
-            </article>
-            <article class="panel sql-example">
-              <div class="panel-heading"><div><h3>2. JOIN · khách hàng và đơn hàng</h3><p class="muted">Orders.CustomerID liên kết Customers.CustomerID.</p></div><button class="text-button" data-copy-query="sql-join">Sao chép</button></div>
-              <pre><code id="sql-join">SELECT c.CompanyName, o.OrderID, o.OrderDate
-FROM Customers AS c
-INNER JOIN Orders AS o ON o.CustomerID = c.CustomerID
-ORDER BY o.OrderDate DESC;</code></pre>
-            </article>
-            <article class="panel sql-example">
-              <div class="panel-heading"><div><h3>3. GROUP BY · top sản phẩm theo số lượng</h3><p class="muted">Order Details liên kết Products theo ProductID.</p></div><button class="text-button" data-copy-query="sql-group">Sao chép</button></div>
-              <pre><code id="sql-group">SELECT TOP 10 p.ProductName, SUM(od.Quantity) AS TotalQuantity
-FROM Products AS p
-INNER JOIN [Order Details] AS od ON od.ProductID = p.ProductID
-GROUP BY p.ProductName
-ORDER BY TotalQuantity DESC;</code></pre>
-            </article>
-            <article class="panel sql-example">
-              <div class="panel-heading"><div><h3>4. Tổng hợp doanh thu · nhiều bảng</h3><p class="muted">Tính từ giá, số lượng và chiết khấu; đơn vị USD.</p></div><button class="text-button" data-copy-query="sql-revenue">Sao chép</button></div>
-              <pre><code id="sql-revenue">SELECT c.CompanyName,
-       SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS RevenueUSD
-FROM Customers AS c
-INNER JOIN Orders AS o ON o.CustomerID = c.CustomerID
-INNER JOIN [Order Details] AS od ON od.OrderID = o.OrderID
-GROUP BY c.CompanyName
-HAVING SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) &gt; 1000
-ORDER BY RevenueUSD DESC;</code></pre>
-            </article>
-            <article class="panel sql-example">
-              <div class="panel-heading"><div><h3>5. CTE · doanh thu theo năm</h3><p class="muted">Tách truy vấn thành một biểu thức dễ đọc hơn.</p></div><button class="text-button" data-copy-query="sql-cte">Sao chép</button></div>
-              <pre><code id="sql-cte">WITH YearlySales AS (
-    SELECT YEAR(o.OrderDate) AS OrderYear,
-           SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS RevenueUSD
-    FROM Orders AS o
-    INNER JOIN [Order Details] AS od ON od.OrderID = o.OrderID
-    GROUP BY YEAR(o.OrderDate)
-)
-SELECT OrderYear, RevenueUSD
-FROM YearlySales
-ORDER BY OrderYear;</code></pre>
-            </article>
-          </div>
-          <p id="copy-message" class="form-error" role="status" aria-live="polite"></p>
-        </section>
         <section id="view-reports" class="view">
-          <div class="section-intro"><div><h2>Phân tích dữ liệu Northwind</h2><p class="muted">Thực hành aggregate và GROUP BY trên Orders, Order Details, Products và Customers; tiền tệ USD.</p></div></div>
+          <div class="section-intro"><div><h2>Báo cáo Northwind</h2><p class="muted">Tổng hợp từ Orders và Order Details; doanh thu theo đơn giá USD sau chiết khấu.</p></div></div>
           <div id="report-content"></div>
         </section>
         <section id="view-assistant" class="view">

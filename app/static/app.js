@@ -27,9 +27,9 @@ const columnNames = {
   ShipRegion: "Vùng giao", ShipPostalCode: "Mã bưu chính giao", ShipCountry: "Quốc gia giao",
 };
 const pageTitles = {
-  dashboard: "Tổng quan DB", data: "Bảng & quan hệ", sql: "Học SQL",
-  orders: "Đơn hàng", customers: "Khách hàng", products: "Sản phẩm",
-  reports: "Phân tích dữ liệu", assistant: "Trợ lý AI",
+  dashboard: "Tổng quan", orders: "Đơn hàng", customers: "Khách hàng",
+  products: "Sản phẩm", data: "Quản lý dữ liệu", reports: "Báo cáo",
+  assistant: "Trợ lý AI",
 };
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 let tableMetadata = [];
@@ -57,6 +57,7 @@ async function enterDemo() {
   $("#today").textContent = new Intl.DateTimeFormat("vi-VN", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   }).format(new Date());
+  tableMetadata = await api("/api/tables");
   if (config.default_provider === "cloud" && config.cloud_enabled) {
     $("#ai-provider").value = "cloud";
   }
@@ -65,6 +66,7 @@ async function enterDemo() {
   await loadTableView("customers");
   await loadTableView("products");
   await loadOrders();
+  populateTables();
   await loadReports();
   await showView("dashboard");
 }
@@ -74,35 +76,24 @@ async function showView(name) {
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
   $("#page-title").textContent = pageTitles[name] || "Northwind";
   if (name === "data") await loadDataTable();
-  if (name === "sql") $("#copy-message").textContent = "";
   if (name === "reports") await loadReports();
   if (name === "orders") await prepareOrderForm();
 }
 
 async function loadDashboard() {
-  tableMetadata = await api("/api/tables");
-  populateTables();
-  const tableCount = tableMetadata.length;
-  const recordCount = tableMetadata.reduce((sum, table) => sum + Number(table.count || 0), 0);
-  const foreignKeyCount = tableMetadata.reduce((sum, table) => sum + table.foreign_keys.length, 0);
-  const primaryKeyCount = tableMetadata.filter((table) => table.primary_key.length).length;
+  const data = await api("/api/dashboard");
   const cards = [
-    ["Bảng dữ liệu", tableCount, "▦", "violet", "Các thực thể và quan hệ mẫu"],
-    ["Bản ghi", recordCount.toLocaleString("vi-VN"), "▤", "blue", "Tổng số dòng trong các bảng"],
-    ["Khóa ngoại", foreignKeyCount, "↔", "orange", "Liên kết giữa các bảng"],
-    ["Bảng có khóa chính", primaryKeyCount, "🔑", "green", "Dùng để định danh bản ghi"],
+    ["Khách hàng", data.counts.customers, "♙", "blue", "Hồ sơ trong hệ thống"],
+    ["Sản phẩm", data.counts.products, "▦", "violet", "Mặt hàng đang quản lý"],
+    ["Tổng đơn hàng", data.counts.orders, "▤", "orange", "Đơn hàng đã ghi nhận"],
   ];
+  cards.push(["Doanh thu", currency.format(data.revenue), "$", "green", "Toàn bộ đơn hàng"]);
   $("#dashboard-stats").innerHTML = cards.map(([label, value, icon, color, caption]) =>
     `<article class="stat-card"><div class="stat-card-top"><span>${escapeHtml(label)}</span><span class="stat-icon ${color}">${icon}</span></div><p class="stat-number">${escapeHtml(value)}</p><p class="stat-caption">${escapeHtml(caption)}</p></article>`,
   ).join("");
-  const relationships = tableMetadata.flatMap((table) =>
-    table.foreign_keys.map((key) => ({ table: table.name, ...key })),
-  );
-  $("#schema-relationships").innerHTML = relationships.length
-    ? relationships.map((key) =>
-      `<div class="relationship-item"><code>${escapeHtml(key.table)}.${escapeHtml(key.column)}</code><span>→</span><code>${escapeHtml(key.references_table)}.${escapeHtml(key.references_column)}</code></div>`,
-    ).join("")
-    : `<div class="empty-state">Không tìm thấy quan hệ khóa ngoại.</div>`;
+  $("#low-stock-list").innerHTML = data.low_stock.length ? data.low_stock.map((item) =>
+    `<div class="stock-item"><span class="product-dot">▦</span><span class="stock-copy"><b>${escapeHtml(item.ProductName)}</b><small>Mức đặt lại: ${escapeHtml(item.ReorderLevel ?? 0)}</small></span><span class="stock-qty">${escapeHtml(item.UnitsInStock ?? 0)} còn lại</span></div>`,
+  ).join("") : `<div class="empty-state">Không có sản phẩm cần nhập thêm.</div>`;
 }
 
 function visibleColumns(columns) {
@@ -193,30 +184,11 @@ function populateTables() {
     ? previous
     : tableMetadata[0]?.name;
   $("#data-table-select").value = selectedTable || "";
-  renderTableSchema();
-}
-
-function renderTableSchema() {
-  const metadata = tableMetadata.find((table) => table.name === selectedTable);
-  if (!metadata) return;
-  const primaryKey = metadata.primary_key.length
-    ? metadata.primary_key.map((column) => `<code>${escapeHtml(column)}</code>`).join(", ")
-    : "Không khai báo";
-  const foreignKeys = metadata.foreign_keys.length
-    ? metadata.foreign_keys.map((key) =>
-      `<span class="schema-key"><code>${escapeHtml(key.column)}</code> → <code>${escapeHtml(key.references_table)}.${escapeHtml(key.references_column)}</code></span>`,
-    ).join("")
-    : "Không có khóa ngoại";
-  $("#table-schema").innerHTML = `
-    <div><b>Khóa chính (PK)</b><span>${primaryKey}</span></div>
-    <div><b>Khóa ngoại (FK)</b><span>${foreignKeys}</span></div>
-    <div><b>Các cột</b><span class="schema-columns">${metadata.columns.map((column) => `<code>${escapeHtml(column)}</code>`).join("")}</span></div>`;
 }
 
 async function loadDataTable(query = "") {
   selectedTable = $("#data-table-select").value || selectedTable;
   if (!selectedTable) return;
-  renderTableSchema();
   const data = await api(`/api/tables/${encodeURIComponent(selectedTable)}?limit=100&q=${encodeURIComponent(query)}`);
   renderTable($("#data-table"), data, {
     editable: true, table: selectedTable, query,
@@ -254,6 +226,8 @@ async function deleteRecord(table, row) {
       method: "DELETE", body: JSON.stringify({ values: {}, primary_key: primaryKey }),
     });
     await loadDataTable();
+    tableMetadata = await api("/api/tables");
+    populateTables();
     await loadDashboard();
   } catch (error) {
     window.alert(error.message);
@@ -310,27 +284,8 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
   if (button && !button.classList.contains("nav-item")) showView(button.dataset.view);
 });
-document.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-copy-query]");
-  if (!button) return;
-  const query = $(`#${button.dataset.copyQuery}`)?.textContent;
-  const status = $("#copy-message");
-  try {
-    if (!query) throw new Error("Không tìm thấy truy vấn cần sao chép.");
-    await navigator.clipboard.writeText(query);
-    status.textContent = "Đã sao chép truy vấn. Hãy xem lại database trước khi chạy trong SSMS.";
-    status.style.color = "#27845f";
-  } catch (error) {
-    status.textContent = `Không thể sao chép truy vấn: ${error.message}`;
-    status.style.color = "";
-  }
-});
 
-$("#data-table-select").addEventListener("change", () => {
-  selectedTable = $("#data-table-select").value;
-  renderTableSchema();
-  loadDataTable();
-});
+$("#data-table-select").addEventListener("change", () => loadDataTable());
 $("#add-record").addEventListener("click", () => openRecordDialog(selectedTable));
 $("#dialog-close").addEventListener("click", closeRecordDialog);
 $("#dialog-cancel").addEventListener("click", closeRecordDialog);
@@ -353,6 +308,8 @@ $("#record-form").addEventListener("submit", async (event) => {
     });
     closeRecordDialog();
     await loadDataTable();
+    tableMetadata = await api("/api/tables");
+    populateTables();
     await loadDashboard();
   } catch (error) { $("#record-error").textContent = error.message; }
 });
