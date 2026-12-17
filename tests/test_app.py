@@ -75,6 +75,9 @@ def test_demo_and_data_apis_work_without_login(client):
     assert page.status_code == 200
     assert 'id="app-shell" class="app-shell"' in page.text
     assert 'id="auth-screen"' not in page.text
+    assert "Northwind Database Lab" in page.text
+    assert 'id="view-sql"' in page.text
+    assert 'data-copy-query="sql-join"' in page.text
     assert client.get("/api/tables/Products").json()["total"] == 1
     assert client.get("/api/tables/Orders").json()["total"] == 1
     assert client.get("/api/reports").status_code == 200
@@ -84,6 +87,21 @@ def test_demo_and_data_apis_work_without_login(client):
         tables = set(main_module.inspect(connection).get_table_names())
     assert "users" not in tables
     assert "sessions" not in tables
+
+
+def test_table_metadata_exposes_foreign_key_relationships(client):
+    tables = {table["name"]: table for table in client.get("/api/tables").json()}
+
+    assert {
+        "column": "CustomerID",
+        "references_table": "Customers",
+        "references_column": "CustomerID",
+    } in tables["Orders"]["foreign_keys"]
+    assert {
+        "column": "ProductID",
+        "references_table": "Products",
+        "references_column": "ProductID",
+    } in tables["Order Details"]["foreign_keys"]
 
 
 def test_login_and_account_routes_are_removed(client):

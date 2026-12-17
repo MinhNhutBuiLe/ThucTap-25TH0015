@@ -76,13 +76,22 @@ h1, h2, h3, p { margin-top: 0; }
 .panel-heading p { margin: 0; font-size: 10px; }
 .text-button { padding: 4px 0; border: 0; color: var(--purple); background: transparent; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .text-button:hover { color: var(--purple-dark); }
-.stock-list { display: grid; }
-.stock-item { display: flex; align-items: center; gap: 11px; padding: 10px 0; border-top: 1px solid #f0f2f6; }
-.product-dot { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 9px; color: #705fe7; background: #f1efff; font-size: 13px; }
-.stock-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
-.stock-copy b { overflow: hidden; color: #424e65; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.stock-copy small { color: #9ba4b3; font-size: 9px; }
-.stock-qty { padding: 4px 8px; border-radius: 6px; color: #d18336; background: #fff4e6; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.relationship-list { display: grid; }
+.relationship-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid #f0f2f6; color: #8d96a8; font-size: 10px; }
+.relationship-item code, .schema-summary code { color: #5543d1; font: 600 10px "Cascadia Code", Consolas, monospace; }
+.relationship-item code { overflow-wrap: anywhere; }
+.schema-summary { display: grid; gap: 11px; padding: 14px; margin-bottom: 15px; border: 1px solid #eeedf9; border-radius: 9px; background: #fbfaff; }
+.schema-summary > div { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: 10px; align-items: start; color: #6b7589; font-size: 10px; }
+.schema-summary > div > b { color: #59657b; }
+.schema-key, .schema-columns { display: flex; flex-wrap: wrap; gap: 6px; }
+.schema-key { align-items: center; }
+.schema-columns code { padding: 3px 5px; border-radius: 4px; background: #f0efff; }
+.sql-learning-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.sql-example { min-width: 0; }
+.sql-example pre { max-height: 260px; margin: 0; padding: 13px; overflow: auto; border: 1px solid #edf0f5; border-radius: 8px; color: #36435b; background: #f8f9fc; font: 11px/1.65 "Cascadia Code", Consolas, monospace; tab-size: 4; }
+.sql-example code { white-space: pre; }
+.sql-example + .sql-example { align-self: stretch; }
+#copy-message { margin-top: 12px; }
 .empty-state { padding: 24px; color: #9ba4b3; font-size: 12px; text-align: center; }
 .quick-panel { padding-bottom: 9px; }
 .quick-link { display: flex; width: 100%; align-items: center; gap: 10px; padding: 11px 0; border: 0; border-top: 1px solid #f0f2f6; background: transparent; text-align: left; }
@@ -173,13 +182,14 @@ td:first-child { color: #34415a; font-weight: 700; }
   .stat-grid { gap: 9px; }
   .stat-card { min-height: 100px; padding: 12px; }
   .stat-number { font-size: 19px; }
-  .content-grid, .report-grid { grid-template-columns: 1fr; }
+  .content-grid, .report-grid, .sql-learning-grid { grid-template-columns: 1fr; }
   .panel { padding: 15px; }
   .table-toolbar, .toolbar { align-items: stretch; flex-wrap: wrap; padding: 12px; }
   .table-toolbar .search-box { width: 100%; }
   .table-picker { flex: 1; }
   .order-item-row { grid-template-columns: minmax(0, 1fr) 78px 32px; gap: 6px; }
   .section-intro { align-items: flex-start; }
+  .schema-summary > div { grid-template-columns: 1fr; gap: 5px; }
   .ai-badge { font-size: 8px; white-space: nowrap; }
   #record-fields { grid-template-columns: 1fr; }
   .chat-form { flex-wrap: wrap; }

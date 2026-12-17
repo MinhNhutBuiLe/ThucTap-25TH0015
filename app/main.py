@@ -224,7 +224,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Northwind Sales Demo", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Northwind Database Lab", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -280,7 +280,7 @@ def validate_business_schema(connection: Connection) -> None:
         raise RuntimeError(
             "SQL Server database is missing Northwind tables: "
             + ", ".join(missing_tables)
-            + ". Import the QLBH schema before starting the app."
+            + ". Import the Northwind sample database before starting the app."
         )
 
     errors = []
@@ -300,7 +300,7 @@ def validate_business_schema(connection: Connection) -> None:
         raise RuntimeError(
             "Northwind database schema does not match the app: "
             + "; ".join(errors)
-            + ". Check the imported SQL Server schema."
+            + ". Check the imported Northwind SQL Server schema."
         )
 
 
@@ -321,6 +321,15 @@ def serialize_table(table: str, connection: DBConnection) -> dict[str, Any]:
         "name": table,
         "columns": list(TABLE_COLUMNS[table]),
         "primary_key": list(PRIMARY_KEYS[table]),
+        "foreign_keys": [
+            {
+                "column": column,
+                "references_table": parent_table,
+                "references_column": parent_column,
+            }
+            for (child_table, column), (parent_table, parent_column) in FOREIGN_KEYS.items()
+            if child_table == table
+        ],
         "required": list(REQUIRED_FIELDS[table]),
         "count": connection.execute(
             f"SELECT COUNT(*) FROM {quote_identifier(table)}"
