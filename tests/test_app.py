@@ -198,6 +198,31 @@ def test_reports_include_all_orders_and_respect_relationships(client):
     assert any(row["year"] == "1996" for row in reports.json()["yearly"])
 
 
+def test_erp_dashboard_and_drilldown_apis_use_northwind_relationships(client):
+    dashboard = client.get("/api/erp/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+    data = dashboard.json()
+    assert data["active_customers"] == 1
+    assert data["pending_orders"] >= 1
+    assert data["categories"][0]["category"] == "Đồ uống"
+    assert data["top_products"][0]["product"] == "Chai"
+    assert any(row["year"] == "1996" and row["quarter"] == 3 for row in data["quarterly"])
+
+    orders = client.get("/api/erp/orders")
+    assert orders.status_code == 200
+    assert orders.json()[0]["CompanyName"] == "Vins et alcools Chevalier"
+    details = client.get("/api/erp/orders/10248")
+    assert details.status_code == 200
+    assert details.json()["items"][0]["ProductName"] == "Chai"
+    assert float(details.json()["items"][0]["line_total"]) == 18
+
+    customer = client.get("/api/erp/customers/VINET")
+    assert customer.status_code == 200
+    assert customer.json()["order_count"] >= 1
+    assert customer.json()["lifetime_value"] >= 18
+    assert client.get("/api/erp/territories").status_code == 200
+
+
 def test_assistant_reports_missing_gemini_configuration(client, monkeypatch):
     monkeypatch.setenv("AI_CLOUD_API_KEY", "")
     monkeypatch.setenv("AI_CLOUD_MODEL", "gemini-2.5-flash")

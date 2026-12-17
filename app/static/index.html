@@ -3,70 +3,86 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f7fb">
-    <title>Northwind Sales Demo</title>
+    <meta name="theme-color" content="#f7f9fc">
+    <title>Northwind · ERP & Supply Chain</title>
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
     <div id="app-shell" class="app-shell">
       <aside class="sidebar">
         <a class="brand" href="#" data-view="dashboard">
-          <span class="brand-mark">N</span><span>Northwind <small>SALES DEMO</small></span>
+          <span class="brand-mark">N</span><span>Northwind <small>ERP · SUPPLY CHAIN</small></span>
         </a>
-        <div class="nav-label">Không gian làm việc</div>
+        <label class="global-search"><span>⌕</span><input id="global-search" type="search" placeholder="Tìm toàn hệ thống" autocomplete="off"><kbd>⌘ K</kbd><div id="global-results" class="search-results" hidden></div></label>
+        <div class="nav-label">WORKSPACE</div>
         <nav id="main-nav">
-          <button class="nav-item active" data-view="dashboard"><span>◫</span>Tổng quan</button>
-          <button class="nav-item" data-view="orders"><span>▤</span>Đơn hàng</button>
-          <button class="nav-item" data-view="customers"><span>♙</span>Khách hàng</button>
-          <button class="nav-item" data-view="products"><span>▦</span>Sản phẩm</button>
-          <button class="nav-item" data-view="data"><span>▧</span>Quản lý dữ liệu</button>
-          <button class="nav-item" data-view="reports"><span>▥</span>Báo cáo</button>
-          <button class="nav-item" data-view="assistant"><span>✦</span>Trợ lý AI <i class="new-tag">AI</i></button>
+          <button class="nav-item active" data-view="dashboard"><span>▦</span>Dashboard</button>
+          <button class="nav-item" data-view="orders"><span>▤</span>Orders & Logistics <i id="pending-nav-count" class="nav-count"></i></button>
+          <button class="nav-item" data-view="products"><span>▧</span>Products & Inventory</button>
+          <button class="nav-item" data-view="customers"><span>♙</span>Customers · CRM</button>
+          <button class="nav-item" data-view="employees"><span>⌘</span>Employees & Territories</button>
+          <button class="nav-item" data-view="reports"><span>▥</span>Sales Analytics</button>
+          <button class="nav-item" data-view="assistant"><span>✦</span>AI Assistant <i class="new-tag">AI</i></button>
+          <button class="nav-item" data-view="data"><span>▤</span>Data Explorer</button>
         </nav>
+        <div class="sidebar-tools"><button id="theme-toggle" class="theme-toggle"><span>◐</span>Giao diện tối</button></div>
         <div class="sidebar-bottom">
           <div class="user-card">
-            <div class="avatar">D</div>
-            <div class="user-card-copy"><strong>Northwind Demo</strong><small>Chế độ dùng thử</small></div>
+            <div class="avatar">NW</div>
+            <div class="user-card-copy"><strong>Northwind Demo</strong><small>Workspace · Sample data</small></div>
+            <button class="icon-button" aria-label="Tùy chọn tài khoản">···</button>
           </div>
         </div>
       </aside>
 
       <main class="main-content">
         <header class="topbar">
-          <div><p class="eyebrow">NORTHWIND · DEMO BÁN HÀNG</p><h1 id="page-title">Tổng quan</h1></div>
-          <div class="topbar-right"><span class="today" id="today"></span><span class="status-dot"></span></div>
+          <div><p class="eyebrow">NORTHWIND · ENTERPRISE OPERATIONS</p><h1 id="page-title">Dashboard</h1></div>
+          <div class="topbar-right">
+            <label class="currency-picker" aria-label="Đơn vị tiền tệ"><select id="currency-select" title="Quy đổi tham khảo từ USD; không phải tỷ giá trực tiếp"><option value="USD">USD $</option><option value="EUR">EUR €</option><option value="VND">VND ₫</option></select></label>
+            <div class="notification-wrap"><button id="notification-button" class="icon-button notification-button" aria-label="Thông báo"><span>♧</span><i id="notification-dot"></i></button><div id="notification-popover" class="notification-popover" hidden></div></div>
+            <button class="button secondary header-action" id="quick-add-product">＋ Sản phẩm</button>
+            <button class="button primary header-action" data-view="orders">＋ Tạo đơn hàng</button>
+            <span class="today" id="today"></span><span class="status-dot" title="Kết nối demo"></span>
+          </div>
         </header>
         <p id="app-error" class="form-error" role="alert" hidden></p>
         <section id="view-dashboard" class="view active">
           <div class="welcome-row">
-            <div><h2>Dữ liệu bán hàng Northwind</h2><p class="muted">Bộ dữ liệu mẫu; phần lớn đơn hàng là dữ liệu lịch sử. Đơn giá và doanh thu tính bằng USD.</p></div>
-            <button class="button primary" data-view="orders">＋ Tạo đơn hàng</button>
+            <div><h2>Supply chain overview</h2><p class="muted">Hiệu suất phân phối, sức khỏe tồn kho và doanh số trong dữ liệu Northwind mẫu.</p></div>
+            <span class="data-period"><span class="status-dot"></span> Dữ liệu lịch sử · USD gốc</span>
           </div>
           <div class="stat-grid" id="dashboard-stats"></div>
-          <div class="content-grid">
+          <div class="erp-dashboard-grid">
             <article class="panel">
-              <div class="panel-heading"><div><h3>Sản phẩm cần nhập thêm</h3><p class="muted">Tồn kho chạm mức đặt hàng lại</p></div><button class="text-button" data-view="products">Xem sản phẩm →</button></div>
-              <div id="low-stock-list" class="stock-list"></div>
+              <div class="panel-heading"><div><h3>Sales by category</h3><p class="muted">Doanh thu sau chiết khấu theo danh mục</p></div><span class="chart-period">Toàn kỳ</span></div>
+              <div id="category-chart" class="category-chart"></div>
             </article>
-            <article class="panel quick-panel">
-              <div class="panel-heading"><div><h3>Lối tắt</h3><p class="muted">Các tác vụ thường dùng</p></div></div>
-              <button class="quick-link" data-view="orders"><span class="quick-icon violet">＋</span><span><b>Tạo đơn hàng mới</b><small>Ghi nhận đơn bán hàng</small></span><i>→</i></button>
-              <button class="quick-link" data-view="customers"><span class="quick-icon blue">♙</span><span><b>Tra cứu khách hàng</b><small>Tìm thông tin khách hàng</small></span><i>→</i></button>
-              <button class="quick-link" data-view="assistant"><span class="quick-icon orange">✦</span><span><b>Hỏi trợ lý AI</b><small>Tra cứu nhanh dữ liệu bán hàng</small></span><i>→</i></button>
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Summary of Sales by Quarter</h3><p class="muted">Xu hướng đơn hàng & doanh thu</p></div><span class="chart-period">Quý</span></div>
+              <div id="quarter-chart" class="quarter-chart"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Top sản phẩm bán chạy</h3><p class="muted">Theo số lượng bán ra</p></div><button class="text-button" data-view="products">Danh mục →</button></div>
+              <div id="top-product-list" class="top-product-list"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Cảnh báo tồn kho</h3><p class="muted">UnitsInStock ≤ ReorderLevel</p></div><button class="text-button" data-view="products">Quản lý kho →</button></div>
+              <div id="low-stock-list" class="stock-list"></div>
             </article>
           </div>
         </section>
 
         <section id="view-customers" class="view">
-          <div class="section-intro"><div><h2>Khách hàng Northwind</h2><p class="muted">Công ty, người liên hệ và địa chỉ trong bộ dữ liệu mẫu.</p></div></div>
+          <div class="section-intro"><div><h2>Customers · CRM</h2><p class="muted">Danh bạ doanh nghiệp, thông tin liên hệ và lịch sử giá trị đơn hàng tích lũy.</p></div><span id="customer-count" class="result-count"></span></div>
           <div id="customers-table"></div>
         </section>
         <section id="view-products" class="view">
-          <div class="section-intro"><div><h2>Sản phẩm Northwind</h2><p class="muted">Danh mục, đơn giá USD và tồn kho trong dữ liệu mẫu.</p></div></div>
-          <div id="products-table"></div>
+          <div class="section-intro"><div><h2>Product catalog & inventory</h2><p class="muted">Quản lý giá, danh mục và khả năng cung ứng; cảnh báo khi tồn kho chạm ngưỡng đặt lại.</p></div><button class="button primary" id="add-product-button">＋ Thêm sản phẩm</button></div>
+          <article class="panel inventory-panel"><div class="inventory-toolbar"><label>Danh mục<select id="category-filter"><option value="">Tất cả danh mục</option></select></label><label>Nhà cung cấp<select id="supplier-filter"><option value="">Tất cả nhà cung cấp</option></select></label><label class="inventory-search">Tìm sản phẩm<input id="product-search" type="search" placeholder="Tên sản phẩm..."></label><button id="clear-product-filters" class="button secondary">Xóa bộ lọc</button></div><div id="products-table"></div></article>
         </section>
         <section id="view-orders" class="view">
-          <div class="section-intro"><div><h2>Đơn hàng Northwind</h2><p class="muted">Dữ liệu mẫu có đơn lịch sử; đơn tạo ở demo dùng ngày hiện tại và không gắn nhân viên.</p></div></div>
+          <div class="section-intro"><div><h2>Orders & logistics</h2><p class="muted">Theo dõi tiến độ giao hàng, khách hàng, hãng vận chuyển và giá trị từng đơn.</p></div><span class="data-period">Lịch sử Northwind + đơn demo mới</span></div>
           <article class="panel order-form-panel">
             <div class="panel-heading"><div><h3>Tạo đơn hàng</h3><p class="muted">Chọn khách hàng và sản phẩm còn hàng.</p></div></div>
             <form id="order-form" class="order-form">
@@ -76,8 +92,13 @@
               <div class="order-submit"><p id="order-message" class="form-error" role="alert"></p><button class="button primary" type="submit">Lưu đơn hàng</button></div>
             </form>
           </article>
-          <div class="section-intro compact"><h3>Đơn gần đây</h3></div>
+          <div class="section-intro compact"><h3>Order pipeline</h3><span id="order-count" class="result-count"></span></div>
           <div id="orders-table"></div>
+        </section>
+        <section id="view-employees" class="view">
+          <div class="section-intro"><div><h2>Employees & territories</h2><p class="muted">Cơ cấu nhân sự Northwind và phân công nhân viên theo vùng địa lý.</p></div></div>
+          <div id="territory-summary" class="territory-summary"></div>
+          <article class="panel"><div class="panel-heading"><div><h3>Phân công khu vực</h3><p class="muted">Nhân viên · Territory · Region</p></div></div><div id="territory-table"></div></article>
         </section>
         <section id="view-data" class="view">
           <div class="section-intro"><div><h2>Quản lý dữ liệu</h2><p class="muted">Thêm, chỉnh sửa hoặc xóa dữ liệu nghiệp vụ.</p></div></div>
@@ -115,6 +136,12 @@
       <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
         <div class="panel-heading"><div><h3 id="dialog-title">Thêm bản ghi</h3><p class="muted">Điền thông tin cho bảng đang chọn.</p></div><button id="dialog-close" class="icon-button" aria-label="Đóng">×</button></div>
         <form id="record-form" class="record-form"><div id="record-fields"></div><p id="record-error" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" id="dialog-cancel">Hủy</button><button type="submit" class="button primary">Lưu thay đổi</button></div></form>
+      </section>
+    </div>
+    <div id="detail-dialog" class="dialog-backdrop" hidden>
+      <section class="dialog panel detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <div class="panel-heading"><div><p class="eyebrow">NORTHWIND · RECORD DETAIL</p><h3 id="detail-title">Chi tiết</h3></div><button id="detail-close" class="icon-button" aria-label="Đóng">×</button></div>
+        <div id="detail-content"></div>
       </section>
     </div>
     <script src="/static/app.js" defer></script>

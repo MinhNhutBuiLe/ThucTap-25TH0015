@@ -224,7 +224,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Northwind Sales Demo", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Northwind ERP & Supply Chain", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -662,6 +662,183 @@ def dashboard() -> dict[str, Any]:
             "low_stock": [row_to_dict(row) for row in low_stock],
             **sales_summary(connection),
         }
+
+
+@app.get("/api/erp/dashboard")
+def erp_dashboard() -> dict[str, Any]:
+    with database() as connection:
+        details = quote_identifier("Order Details")
+        revenue = revenue_expression("od")
+        quarter = (
+            "DATEPART(QUARTER, Orders.OrderDate)"
+            if ENGINE.dialect.name == "mssql"
+            else "CAST((CAST(strftime('%m', Orders.OrderDate) AS INTEGER) + 2) / 3 AS INTEGER)"
+        )
+        totals = connection.execute(
+            f"""SELECT
+                   (SELECT COUNT(*) FROM Orders WHERE ShippedDate IS NULL) AS pending_orders,
+                   (SELECT COUNT(DISTINCT CustomerID) FROM Orders WHERE CustomerID IS NOT NULL) AS active_customers,
+                   (SELECT COUNT(*) FROM Products
+                    WHERE CAST(UnitsInStock AS DECIMAL(18, 4)) <=
+                          CAST(ReorderLevel AS DECIMAL(18, 4)) AND Discontinued != 1) AS low_stock_count,
+                   COALESCE(SUM({revenue}), 0) AS revenue
+                FROM Orders
+                LEFT JOIN {details} od ON od.OrderID = Orders.OrderID"""
+        ).fetchone()
+        low_stock = connection.execute(
+            f"""SELECT {top_clause(8)}ProductID, ProductName, UnitsInStock, ReorderLevel
+                FROM Products
+                WHERE CAST(UnitsInStock AS DECIMAL(18, 4)) <=
+                      CAST(ReorderLevel AS DECIMAL(18, 4)) AND Discontinued != 1
+                ORDER BY CAST(UnitsInStock AS DECIMAL(18, 4)){limit_suffix(8)}"""
+        ).fetchall()
+        categories = connection.execute(
+            f"""SELECT Categories.CategoryName AS category,
+                       COALESCE(SUM({revenue}), 0) AS revenue
+                FROM Categories
+                LEFT JOIN Products ON Products.CategoryID = Categories.CategoryID
+                LEFT JOIN {details} od ON od.ProductID = Products.ProductID
+                GROUP BY Categories.CategoryID, Categories.CategoryName
+                ORDER BY revenue DESC"""
+        ).fetchall()
+        quarterly = connection.execute(
+            f"""SELECT YEAR_VALUE AS year, quarter_value AS quarter,
+                       COUNT(DISTINCT order_id) AS orders, SUM(line_revenue) AS revenue
+                FROM (
+                    SELECT Orders.OrderID AS order_id,
+                           {year_expression()} AS YEAR_VALUE,
+                           {quarter} AS quarter_value,
+                           {revenue} AS line_revenue
+                    FROM Orders
+                    LEFT JOIN {details} od ON od.OrderID = Orders.OrderID
+                ) quarterly_sales
+                GROUP BY YEAR_VALUE, quarter_value
+                ORDER BY YEAR_VALUE DESC, quarter_value DESC"""
+        ).fetchall()
+        top_products = connection.execute(
+            f"""SELECT {top_clause(5)}Products.ProductName AS product,
+                       SUM({revenue}) AS revenue,
+                       SUM(CAST(od.Quantity AS DECIMAL(18, 4))) AS quantity
+                FROM {details} od
+                JOIN Products ON Products.ProductID = od.ProductID
+                GROUP BY Products.ProductID, Products.ProductName
+                ORDER BY revenue DESC{limit_suffix(5)}"""
+        ).fetchall()
+        return {
+            "revenue": round(float(totals["revenue"] or 0), 2),
+            "pending_orders": int(totals["pending_orders"] or 0),
+            "active_customers": int(totals["active_customers"] or 0),
+            "low_stock_count": int(totals["low_stock_count"] or 0),
+            "low_stock": [row_to_dict(row) for row in low_stock],
+            "categories": [row_to_dict(row) for row in categories],
+            "quarterly": [row_to_dict(row) for row in quarterly],
+            "top_products": [row_to_dict(row) for row in top_products],
+        }
+
+
+@app.get("/api/erp/orders")
+def erp_orders() -> list[dict[str, Any]]:
+    with database() as connection:
+        order_details = quote_identifier("Order Details")
+        rows = connection.execute(
+            f"""SELECT {top_clause(100)}Orders.OrderID, Customers.CompanyName,
+                       Orders.OrderDate, Orders.RequiredDate, Orders.ShippedDate,
+                       Orders.Freight, Shippers.CompanyName AS ShipperName,
+                       Orders.ShipAddress, Orders.ShipCountry,
+                       COALESCE(SUM({revenue_expression("od")}), 0) AS total
+                FROM Orders
+                LEFT JOIN Customers ON Customers.CustomerID = Orders.CustomerID
+                LEFT JOIN Shippers ON Shippers.ShipperID = Orders.ShipVia
+                LEFT JOIN {order_details} od ON od.OrderID = Orders.OrderID
+                GROUP BY Orders.OrderID, Customers.CompanyName, Orders.OrderDate,
+                         Orders.RequiredDate, Orders.ShippedDate, Orders.Freight,
+                         Shippers.CompanyName, Orders.ShipAddress, Orders.ShipCountry
+                ORDER BY Orders.OrderDate DESC, Orders.OrderID DESC{limit_suffix(100)}"""
+        ).fetchall()
+        return [row_to_dict(row) for row in rows]
+
+
+@app.get("/api/erp/orders/{order_id}")
+def erp_order_details(order_id: int) -> dict[str, Any]:
+    with database() as connection:
+        order = connection.execute(
+            """SELECT Orders.OrderID, Customers.CompanyName, Orders.OrderDate,
+                      Orders.RequiredDate, Orders.ShippedDate, Orders.Freight,
+                      Shippers.CompanyName AS ShipperName, Orders.ShipName,
+                      Orders.ShipAddress, Orders.ShipCity, Orders.ShipCountry
+               FROM Orders
+               LEFT JOIN Customers ON Customers.CustomerID = Orders.CustomerID
+               LEFT JOIN Shippers ON Shippers.ShipperID = Orders.ShipVia
+               WHERE Orders.OrderID = ?""",
+            (order_id,),
+        ).fetchone()
+        if not order:
+            raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
+        details = quote_identifier("Order Details")
+        rows = connection.execute(
+            f"""SELECT Products.ProductName, Categories.CategoryName,
+                       od.UnitPrice, od.Quantity, od.Discount,
+                       {revenue_expression("od")} AS line_total
+                FROM {details} od
+                JOIN Products ON Products.ProductID = od.ProductID
+                LEFT JOIN Categories ON Categories.CategoryID = Products.CategoryID
+                WHERE od.OrderID = ?
+                ORDER BY Products.ProductName""",
+            (order_id,),
+        ).fetchall()
+        return {"order": row_to_dict(order), "items": [row_to_dict(row) for row in rows]}
+
+
+@app.get("/api/erp/customers/{customer_id}")
+def erp_customer_history(customer_id: str) -> dict[str, Any]:
+    with database() as connection:
+        customer = connection.execute(
+            "SELECT CustomerID, CompanyName, ContactName, ContactTitle, Country, "
+            "Phone, Fax, Address, City FROM Customers WHERE CustomerID = ?",
+            (customer_id,),
+        ).fetchone()
+        if not customer:
+            raise HTTPException(status_code=404, detail="Không tìm thấy khách hàng.")
+        details = quote_identifier("Order Details")
+        rows = connection.execute(
+            f"""SELECT Orders.OrderID, Orders.OrderDate, Orders.ShippedDate,
+                       COALESCE(SUM({revenue_expression("od")}), 0) AS total
+                FROM Orders
+                LEFT JOIN {details} od ON od.OrderID = Orders.OrderID
+                WHERE Orders.CustomerID = ?
+                GROUP BY Orders.OrderID, Orders.OrderDate, Orders.ShippedDate
+                ORDER BY Orders.OrderDate DESC""",
+            (customer_id,),
+        ).fetchall()
+        return {
+            "customer": row_to_dict(customer),
+            "orders": [row_to_dict(row) for row in rows],
+            "order_count": len(rows),
+            "lifetime_value": round(sum(float(row["total"] or 0) for row in rows), 2),
+        }
+
+
+@app.get("/api/erp/territories")
+def erp_territories() -> list[dict[str, Any]]:
+    with database() as connection:
+        rows = connection.execute(
+            """SELECT Employees.EmployeeID, Employees.FirstName, Employees.LastName,
+                      Employees.Title, Employees.HireDate, Employees.PhotoPath,
+                      Manager.FirstName AS ManagerFirstName,
+                      Manager.LastName AS ManagerLastName,
+                      Territories.TerritoryID,
+                      Territories.TerritoryDescription, Region.RegionDescription
+               FROM Employees
+               LEFT JOIN Employees Manager ON Manager.EmployeeID = Employees.ReportsTo
+               LEFT JOIN EmployeeTerritories
+                 ON EmployeeTerritories.EmployeeID = Employees.EmployeeID
+               LEFT JOIN Territories
+                 ON Territories.TerritoryID = EmployeeTerritories.TerritoryID
+               LEFT JOIN Region ON Region.RegionID = Territories.RegionID
+               ORDER BY Region.RegionDescription, Territories.TerritoryDescription,
+                        Employees.LastName"""
+        ).fetchall()
+        return [row_to_dict(row) for row in rows]
 
 
 @app.get("/api/reports")

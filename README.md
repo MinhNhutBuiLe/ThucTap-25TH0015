@@ -1,6 +1,8 @@
-# Northwind Sales Demo
+# Northwind ERP & Supply Chain Demo
 
-Demo quản lý bộ dữ liệu bán hàng Northwind dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Khi mở trang, ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Mọi người có thể xem, thêm, sửa và xóa dữ liệu nghiệp vụ. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
+Demo quản trị phân phối và chuỗi cung ứng Northwind dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Dashboard tổng hợp doanh thu, đơn chưa giao, khách hàng có đơn và cảnh báo tồn kho; các phân hệ gồm Products & Inventory, Orders & Logistics, CRM, Employees & Territories và Sales Analytics. Có thể duyệt, thêm, sửa và xóa dữ liệu nghiệp vụ.
+
+Ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Tìm kiếm toàn hệ thống, bộ lọc kho, chi tiết đơn/khách hàng, chuyển đổi hiển thị USD/EUR/VND và giao diện tối là các tiện ích phía UI. Quy đổi tiền dùng tỷ giá minh họa cố định; số liệu Northwind gốc vẫn là USD. Dữ liệu là mẫu lịch sử, không dùng cho vận hành thực tế. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
 
 SQL Server vẫn xác thực kết nối database bằng SQL Login trong `DATABASE_URL`. Tài khoản SQL này không phải tài khoản đăng nhập vào website.
 
