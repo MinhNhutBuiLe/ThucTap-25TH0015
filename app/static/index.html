@@ -4,14 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f7fb">
-    <title>QLBH Việt Nam</title>
+    <title>Northwind Sales Demo</title>
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
     <div id="app-shell" class="app-shell">
       <aside class="sidebar">
         <a class="brand" href="#" data-view="dashboard">
-          <span class="brand-mark">Q</span><span>QLBH <small>VIỆT NAM</small></span>
+          <span class="brand-mark">N</span><span>Northwind <small>SALES DEMO</small></span>
         </a>
         <div class="nav-label">Không gian làm việc</div>
         <nav id="main-nav">
@@ -26,20 +26,20 @@
         <div class="sidebar-bottom">
           <div class="user-card">
             <div class="avatar">D</div>
-            <div class="user-card-copy"><strong>QLBH Demo</strong><small>Chế độ dùng thử</small></div>
+            <div class="user-card-copy"><strong>Northwind Demo</strong><small>Chế độ dùng thử</small></div>
           </div>
         </div>
       </aside>
 
       <main class="main-content">
         <header class="topbar">
-          <div><p class="eyebrow">QUẢN LÝ BÁN HÀNG</p><h1 id="page-title">Tổng quan</h1></div>
+          <div><p class="eyebrow">NORTHWIND · DEMO BÁN HÀNG</p><h1 id="page-title">Tổng quan</h1></div>
           <div class="topbar-right"><span class="today" id="today"></span><span class="status-dot"></span></div>
         </header>
         <p id="app-error" class="form-error" role="alert" hidden></p>
         <section id="view-dashboard" class="view active">
           <div class="welcome-row">
-            <div><h2>Chào mừng đến với bản demo</h2><p class="muted">Đây là tình hình kinh doanh hiện tại.</p></div>
+            <div><h2>Dữ liệu bán hàng Northwind</h2><p class="muted">Bộ dữ liệu mẫu; phần lớn đơn hàng là dữ liệu lịch sử. Đơn giá và doanh thu tính bằng USD.</p></div>
             <button class="button primary" data-view="orders">＋ Tạo đơn hàng</button>
           </div>
           <div class="stat-grid" id="dashboard-stats"></div>
@@ -58,15 +58,15 @@
         </section>
 
         <section id="view-customers" class="view">
-          <div class="section-intro"><div><h2>Khách hàng</h2><p class="muted">Tra cứu danh sách khách hàng trong hệ thống.</p></div></div>
+          <div class="section-intro"><div><h2>Khách hàng Northwind</h2><p class="muted">Công ty, người liên hệ và địa chỉ trong bộ dữ liệu mẫu.</p></div></div>
           <div id="customers-table"></div>
         </section>
         <section id="view-products" class="view">
-          <div class="section-intro"><div><h2>Sản phẩm</h2><p class="muted">Giá bán và tình trạng tồn kho.</p></div></div>
+          <div class="section-intro"><div><h2>Sản phẩm Northwind</h2><p class="muted">Danh mục, đơn giá USD và tồn kho trong dữ liệu mẫu.</p></div></div>
           <div id="products-table"></div>
         </section>
         <section id="view-orders" class="view">
-          <div class="section-intro"><div><h2>Đơn hàng</h2><p class="muted">Tạo đơn bán hàng và theo dõi đơn đã ghi nhận.</p></div></div>
+          <div class="section-intro"><div><h2>Đơn hàng Northwind</h2><p class="muted">Dữ liệu mẫu có đơn lịch sử; đơn tạo ở demo dùng ngày hiện tại và không gắn nhân viên.</p></div></div>
           <article class="panel order-form-panel">
             <div class="panel-heading"><div><h3>Tạo đơn hàng</h3><p class="muted">Chọn khách hàng và sản phẩm còn hàng.</p></div></div>
             <form id="order-form" class="order-form">
@@ -87,13 +87,13 @@
           </article>
         </section>
         <section id="view-reports" class="view">
-          <div class="section-intro"><div><h2>Báo cáo kinh doanh</h2><p class="muted">Tổng hợp doanh thu, sản phẩm và khách hàng.</p></div></div>
+          <div class="section-intro"><div><h2>Báo cáo Northwind</h2><p class="muted">Tổng hợp từ Orders và Order Details; doanh thu theo đơn giá USD sau chiết khấu.</p></div></div>
           <div id="report-content"></div>
         </section>
         <section id="view-assistant" class="view">
-          <div class="section-intro"><div><h2>Trợ lý AI</h2><p class="muted">Hỏi về sản phẩm, khách hàng và số liệu bán hàng.</p></div><span class="ai-badge">✦ Chỉ đọc dữ liệu</span></div>
+          <div class="section-intro"><div><h2>Trợ lý Northwind</h2><p class="muted">Hỏi bằng tiếng Việt về Customers, Products, Orders và doanh thu trong dữ liệu mẫu.</p></div><span class="ai-badge">✦ Chỉ đọc dữ liệu</span></div>
           <article class="panel chat-panel">
-            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Local AI có thể tra cứu dữ liệu bán hàng. Gemini chỉ phân tích số liệu tổng hợp theo mẫu có sẵn.</p></div></div>
+            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Hãy hỏi về khách hàng, sản phẩm, đơn hàng Northwind hoặc doanh thu. Đây là dữ liệu mẫu lịch sử; giá và doanh thu dùng USD. Local AI tra cứu chi tiết; Gemini chỉ phân tích số liệu tổng hợp theo mẫu.</p></div></div>
             <form id="chat-form" class="chat-form">
               <select id="ai-provider" aria-label="Chọn AI"><option value="local">Local AI · Ollama</option><option value="cloud">Gemini · chỉ số liệu tổng hợp</option></select>
               <select id="cloud-task" aria-label="Chọn nội dung phân tích" hidden>
@@ -101,7 +101,7 @@
                 <option value="yearly_trend">Xu hướng doanh thu theo năm</option>
                 <option value="category_performance">So sánh danh mục sản phẩm</option>
               </select>
-              <input name="message" placeholder="Ví dụ: Sản phẩm nào sắp hết hàng?" maxlength="4000" required autocomplete="off">
+              <input name="message" placeholder="Ví dụ: Tìm sản phẩm Chai hoặc đơn hàng của Alfreds Futterkiste" maxlength="4000" required autocomplete="off">
               <button class="button primary" aria-label="Gửi tin nhắn">Gửi <span>↑</span></button>
             </form>
             <p id="ai-mode-note" class="chat-disclaimer">Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Gemini nếu Local AI lỗi.</p>

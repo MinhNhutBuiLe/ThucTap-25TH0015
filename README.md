@@ -1,6 +1,6 @@
-# QLBH Việt Nam
+# Northwind Sales Demo
 
-Demo quản lý bán hàng dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Khi mở trang, ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Mọi người có thể xem, thêm, sửa và xóa dữ liệu nghiệp vụ. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
+Demo quản lý bộ dữ liệu bán hàng Northwind dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Khi mở trang, ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Mọi người có thể xem, thêm, sửa và xóa dữ liệu nghiệp vụ. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
 
 SQL Server vẫn xác thực kết nối database bằng SQL Login trong `DATABASE_URL`. Tài khoản SQL này không phải tài khoản đăng nhập vào website.
 
@@ -83,7 +83,7 @@ Mở `http://127.0.0.1:8000`. Trang demo tải trực tiếp; không cần tạo
 
 ## AI tùy chọn
 
-Local AI mặc định dùng Ollama tại `http://127.0.0.1:11434/v1` với model `qwen2.5:3b`. Gemini chưa bật vì `AI_CLOUD_API_KEY` được để trống trong `.env.example`. Khi chủ động cấu hình Gemini, app chỉ gửi các yêu cầu phân tích mẫu và số liệu tổng hợp.
+Local AI mặc định dùng Ollama tại `http://127.0.0.1:11434/v1` với model `qwen2.5:3b`. Trợ lý được hướng dẫn về schema Northwind: `Customers`, `Products`, `Categories`, `Orders` và `Order Details`; tiền tệ là USD, và dữ liệu đơn hàng phần lớn là lịch sử. Có thể hỏi theo ví dụ “Tìm sản phẩm Chai”, “Tìm sản phẩm trong danh mục Beverages”, “Tìm đơn hàng của Alfreds Futterkiste” hoặc “Tóm tắt doanh thu”. Gemini chưa bật vì `AI_CLOUD_API_KEY` được để trống trong `.env.example`. Khi chủ động cấu hình Gemini, app chỉ gửi các yêu cầu phân tích mẫu và số liệu tổng hợp.
 
 ## Kiểm tra
 

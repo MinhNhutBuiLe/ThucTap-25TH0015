@@ -74,7 +74,7 @@ async function enterDemo() {
 async function showView(name) {
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `view-${name}`));
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
-  $("#page-title").textContent = pageTitles[name] || "QLBH";
+  $("#page-title").textContent = pageTitles[name] || "Northwind";
   if (name === "data") await loadDataTable();
   if (name === "reports") await loadReports();
   if (name === "orders") await prepareOrderForm();

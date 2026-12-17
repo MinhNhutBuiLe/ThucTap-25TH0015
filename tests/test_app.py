@@ -232,6 +232,51 @@ def test_local_ai_does_not_fall_back_to_cloud(client, monkeypatch):
     assert "AI_LOCAL_MODEL" in response.json()["detail"]
 
 
+def test_assistant_searches_products_by_northwind_category_and_orders_by_customer(client):
+    products = main_module.execute_assistant_tool("search_products", {"query": "Đồ uống"})
+    assert products["products"][0]["ProductName"] == "Chai"
+    assert products["products"][0]["CategoryName"] == "Đồ uống"
+
+    orders = main_module.execute_assistant_tool("search_orders", {"query": "Vins et alcools"})
+    order = next(row for row in orders["orders"] if row["OrderID"] == "10248")
+    assert order["total"] == 18
+
+
+def test_local_assistant_prompt_matches_northwind_schema(client, monkeypatch):
+    captured = {}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content="Có một đơn hàng.", tool_calls=None)
+                    )
+                ]
+            )
+
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    monkeypatch.setattr("app.main.build_ai_client", lambda _: (fake_client, "test-model"))
+    response = client.post(
+        "/api/assistant",
+        json={"provider": "local", "message": "Có đơn nào của Vins et alcools không?"},
+    )
+
+    assert response.status_code == 200
+    system_prompt = captured["messages"][0]["content"]
+    assert "Northwind" in system_prompt
+    assert all(name in system_prompt for name in ("Customers", "Products", "Orders", "Order Details"))
+    assert "USD" in system_prompt
+    assert "dữ liệu mẫu" in system_prompt
+    assert {tool["function"]["name"] for tool in captured["tools"]} == {
+        "search_products",
+        "search_customers",
+        "search_orders",
+        "get_sales_summary",
+    }
+
+
 def test_cloud_ai_receives_only_fixed_task_and_aggregate_data(client, monkeypatch):
     captured = {}
 

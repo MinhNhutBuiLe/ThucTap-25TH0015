@@ -224,7 +224,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="QLBH Việt Nam", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Northwind Sales Demo", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -278,7 +278,7 @@ def validate_business_schema(connection: Connection) -> None:
     missing_tables = sorted(set(TABLE_COLUMNS) - existing_tables)
     if missing_tables:
         raise RuntimeError(
-            "SQL Server database is missing QLBH tables: "
+            "SQL Server database is missing Northwind tables: "
             + ", ".join(missing_tables)
             + ". Import the QLBH schema before starting the app."
         )
@@ -298,7 +298,7 @@ def validate_business_schema(connection: Connection) -> None:
             )
     if errors:
         raise RuntimeError(
-            "QLBH database schema does not match the app: "
+            "Northwind database schema does not match the app: "
             + "; ".join(errors)
             + ". Check the imported SQL Server schema."
         )
@@ -704,7 +704,7 @@ def assistant_tool_definitions() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "search_products",
-                "description": "Tìm sản phẩm theo tên hoặc danh mục; trả về giá và tồn kho.",
+                "description": "Tìm sản phẩm theo tên sản phẩm hoặc tên danh mục; trả về giá USD và tồn kho.",
                 "parameters": {
                     "type": "object",
                     "properties": {"query": {"type": "string"}},
@@ -717,7 +717,20 @@ def assistant_tool_definitions() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "search_customers",
-                "description": "Tìm khách hàng theo tên công ty, người liên hệ hoặc thành phố.",
+                "description": "Tìm khách hàng Northwind theo tên công ty, người liên hệ hoặc thành phố.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"query": {"type": "string"}},
+                    "required": ["query"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "search_orders",
+                "description": "Tìm tối đa 10 đơn Northwind theo mã đơn hoặc tên công ty khách hàng, kèm ngày và tổng tiền USD.",
                 "parameters": {
                     "type": "object",
                     "properties": {"query": {"type": "string"}},
@@ -730,7 +743,7 @@ def assistant_tool_definitions() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "get_sales_summary",
-                "description": "Xem tổng doanh thu, số đơn, doanh thu theo năm và sản phẩm bán chạy.",
+                "description": "Xem tổng doanh thu Northwind bằng USD, số đơn, doanh thu theo năm và sản phẩm bán chạy.",
                 "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
             },
         },
@@ -745,10 +758,14 @@ def execute_assistant_tool(
         if name == "search_products":
             pattern = f"%{query}%"
             rows = connection.execute(
-                f"""SELECT {top_clause(10)}ProductID, ProductName, UnitPrice, UnitsInStock, Discontinued
-                   FROM Products WHERE ProductName LIKE ?
-                   ORDER BY ProductName{limit_suffix(10)}""",
-                (pattern,),
+                f"""SELECT {top_clause(10)}Products.ProductID, Products.ProductName,
+                           Categories.CategoryName, Products.UnitPrice, Products.UnitsInStock,
+                           Products.UnitsOnOrder, Products.ReorderLevel, Products.Discontinued
+                   FROM Products LEFT JOIN Categories
+                     ON Products.CategoryID = Categories.CategoryID
+                   WHERE Products.ProductName LIKE ? OR Categories.CategoryName LIKE ?
+                   ORDER BY Products.ProductName{limit_suffix(10)}""",
+                (pattern, pattern),
             ).fetchall()
             return {"products": [row_to_dict(row) for row in rows]}
         if name == "search_customers":
@@ -763,6 +780,28 @@ def execute_assistant_tool(
                 (pattern, pattern, pattern),
             ).fetchall()
             return {"customers": [row_to_dict(row) for row in rows]}
+        if name == "search_orders":
+            pattern = f"%{query}%"
+            order_details = quote_identifier("Order Details")
+            order_id_text = (
+                "CAST(Orders.OrderID AS NVARCHAR(20))"
+                if ENGINE.dialect.name == "mssql"
+                else "CAST(Orders.OrderID AS TEXT)"
+            )
+            rows = connection.execute(
+                f"""SELECT {top_clause(10)}Orders.OrderID, Orders.OrderDate,
+                           Orders.RequiredDate, Orders.ShippedDate, Customers.CompanyName,
+                           COALESCE(SUM({revenue_expression("details")}), 0) AS total
+                    FROM Orders
+                    LEFT JOIN Customers ON Customers.CustomerID = Orders.CustomerID
+                    LEFT JOIN {order_details} details ON details.OrderID = Orders.OrderID
+                    WHERE {order_id_text} LIKE ? OR Customers.CompanyName LIKE ?
+                    GROUP BY Orders.OrderID, Orders.OrderDate, Orders.RequiredDate,
+                             Orders.ShippedDate, Customers.CompanyName
+                    ORDER BY Orders.OrderDate DESC{limit_suffix(10)}""",
+                (pattern, pattern),
+            ).fetchall()
+            return {"orders": [row_to_dict(row) for row in rows]}
         if name == "get_sales_summary":
             totals = sales_summary(connection)
             order_details = quote_identifier("Order Details")
@@ -794,6 +833,21 @@ CLOUD_TASK_PROMPTS = {
     "yearly_trend": "Phân tích xu hướng doanh thu theo năm từ số liệu tổng hợp.",
     "category_performance": "So sánh hiệu quả các danh mục sản phẩm theo số liệu tổng hợp.",
 }
+
+LOCAL_ASSISTANT_SYSTEM_PROMPT = (
+    "Bạn là trợ lý tra cứu cho bản demo Northwind, trả lời bằng tiếng Việt. "
+    "Database là bộ dữ liệu mẫu Northwind: Customers lưu khách hàng/công ty; "
+    "Products lưu sản phẩm, CategoryID, SupplierID, UnitPrice (USD), UnitsInStock, "
+    "UnitsOnOrder, ReorderLevel và Discontinued; Orders lưu mã đơn, khách hàng, "
+    "ngày đặt/yêu cầu/giao hàng và phí vận chuyển; Order Details lưu sản phẩm, "
+    "đơn giá, số lượng và chiết khấu của từng dòng đơn. Categories chứa tên danh mục. "
+    "Đây là dữ liệu mẫu Northwind có nhiều đơn hàng lịch sử; không coi dữ liệu là "
+    "hoạt động thời gian thực. Các đơn mới tạo từ demo không gắn EmployeeID. "
+    "Với câu hỏi cần dữ liệu cụ thể, hãy gọi công cụ phù hợp trước khi trả lời; "
+    "không suy đoán hoặc tự bịa dữ liệu, giá trị tiền tệ là USD. "
+    "Chỉ đọc dữ liệu, không tạo, sửa hoặc xóa qua công cụ. Nếu không tìm thấy kết quả "
+    "hoặc công cụ không cung cấp thông tin, hãy nói rõ giới hạn đó."
+)
 
 
 def cloud_aggregate() -> dict[str, Any]:
@@ -880,9 +934,11 @@ def assistant(payload: AssistantInput) -> dict[str, str]:
                 {
                     "role": "system",
                     "content": (
-                        "Bạn là trợ lý phân tích QLBH. Chỉ phân tích dữ liệu tổng hợp "
-                        "được đính kèm; không yêu cầu hoặc suy đoán danh tính cá nhân. "
-                        "Trả lời tiếng Việt, nêu rõ khi số liệu không đủ. "
+                        "Bạn là trợ lý phân tích bộ dữ liệu bán hàng mẫu Northwind. "
+                        "Số tiền được tính bằng USD. Chỉ phân tích dữ liệu tổng hợp "
+                        "được đính kèm; không yêu cầu hoặc suy đoán thông tin cá nhân. "
+                        "Trả lời tiếng Việt, nêu rõ khi số liệu không đủ và không giả định "
+                        "đây là hoạt động bán hàng thời gian thực. "
                         "Số liệu tổng hợp (JSON): "
                         + json.dumps(aggregate, ensure_ascii=False, default=str)
                     ),
@@ -899,11 +955,7 @@ def assistant(payload: AssistantInput) -> dict[str, str]:
         messages: list[dict[str, Any]] = [
             {
                 "role": "system",
-                "content": (
-                    "Bạn là trợ lý bán hàng QLBH Việt Nam. Trả lời tiếng Việt, ngắn gọn, "
-                    "dựa trên kết quả công cụ. Không bịa số liệu. Chỉ đọc dữ liệu; không "
-                    "được tạo, sửa hay xóa dữ liệu. Nếu thiếu dữ liệu, hãy nói rõ."
-                ),
+                "content": LOCAL_ASSISTANT_SYSTEM_PROMPT,
             },
             *(item.model_dump() for item in payload.history),
             {"role": "user", "content": payload.message.strip()},
