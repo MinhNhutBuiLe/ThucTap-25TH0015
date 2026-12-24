@@ -19,27 +19,46 @@ Tạo database mẫu bằng SSMS bằng cách chạy `database/QLBH-northwindDat
 
 Mật khẩu mặc định yếu, chỉ dùng cho demo cục bộ. Không triển khai công khai hoặc dùng dữ liệu thật với các tài khoản này. Chạy lại `Account.sql` sẽ đặt lại mật khẩu và role của hai tài khoản này theo cấu hình demo.
 
-Website dùng **Windows Authentication** để kết nối SQL Server. Trong SSMS, kết nối bằng Windows Authentication với đúng Windows account sẽ chạy Uvicorn (hoặc account dịch vụ chạy app), rồi chạy đoạn SQL dưới đây trong database `QLBH_ThucHanh` để cấp quyền cho Windows login hiện tại:
+Website dùng **Windows Authentication** để kết nối SQL Server. Trong SSMS, kết nối bằng Windows Authentication với đúng Windows account sẽ chạy Uvicorn (hoặc account dịch vụ chạy app), rồi chạy đoạn SQL dưới đây trong database `QLBH_ThucHanh` để cấp quyền cho Windows login hiện tại. Script tìm user database theo SID trước khi tạo user mới; nếu login đã được ánh xạ thành `dbo`, nó không cấp quyền thừa vì `dbo` đã có toàn quyền:
 
 ```sql
 USE [QLBH_ThucHanh];
 DECLARE @login sysname = SUSER_SNAME();
-IF SUSER_SID(@login) IS NULL
+DECLARE @login_sid varbinary(85) = SUSER_SID(@login);
+
+IF @login_sid IS NULL
     THROW 50001, 'Windows login hiện tại chưa được đăng ký trong SQL Server.', 1;
 
-IF DATABASE_PRINCIPAL_ID(@login) IS NULL
+DECLARE @database_user sysname;
+SELECT @database_user = name
+FROM sys.database_principals
+WHERE sid = @login_sid
+  AND type IN ('S', 'U', 'G');
+
+IF @database_user IS NULL
 BEGIN
+    IF DATABASE_PRINCIPAL_ID(@login) IS NOT NULL
+        THROW 50002, 'Database đã có user cùng tên nhưng SID khác login hiện tại; cần kiểm tra ánh xạ user trước khi cấp quyền.', 1;
+
     DECLARE @create_user nvarchar(max) =
         N'CREATE USER ' + QUOTENAME(@login) + N' FOR LOGIN ' + QUOTENAME(@login) + N';';
     EXEC sys.sp_executesql @create_user;
+    SET @database_user = @login;
 END;
 
-DECLARE @grant_permissions nvarchar(max) =
-    N'GRANT CONNECT TO ' + QUOTENAME(@login) + N'; ' +
-    N'GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO ' + QUOTENAME(@login) + N';';
-EXEC sys.sp_executesql @grant_permissions;
+IF @database_user <> N'dbo'
+BEGIN
+    DECLARE @grant_permissions nvarchar(max) =
+        N'GRANT CONNECT TO ' + QUOTENAME(@database_user) + N'; ' +
+        N'GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO ' + QUOTENAME(@database_user) + N';';
+    EXEC sys.sp_executesql @grant_permissions;
+END;
+
+PRINT N'Kiểm tra và cấp quyền hoàn tất!';
 GO
 ```
+
+Lỗi SQL Server **15063** có nghĩa login đã có user trong database dưới tên khác. Vì vậy, chỉ kiểm tra `DATABASE_PRINCIPAL_ID(@login)` rồi `CREATE USER ... FOR LOGIN` vẫn có thể gây lỗi; lỗi này không chứng minh rằng `GRANT` cho `dbo` là nguyên nhân. Đoạn script trên xử lý trường hợp ánh xạ khác tên bằng SID, đồng thời bỏ qua việc cấp quyền nếu principal là `dbo`.
 
 Không cần tạo SQL Login hoặc đưa username/password SQL Server vào `.env`. Nếu ứng dụng chạy dưới tài khoản Windows khác (ví dụ Windows Service), kết nối và cấp quyền cho đúng tài khoản dịch vụ đó.
 
