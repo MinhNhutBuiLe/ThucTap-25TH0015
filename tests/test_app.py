@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -72,16 +73,25 @@ def create_test_schema():
                 (1, 'data.read'), (1, 'data.write'), (1, 'orders.create'),
                 (2, 'data.read'), (2, 'orders.create')"""
         )
-        for username, password, role_id in (
-            ("quanly", "manager-test-password", 1),
-            ("nhanvien", "staff-test-password", 2),
+        for username, salt_hex, hash_hex, role_id in (
+            (
+                "quanly",
+                "20AABDB07D644D26FA404C114E957702",
+                "E166731E957BCDCDEF2E39998655F55C28BBF38C7F88E4E9560687FE00765328",
+                1,
+            ),
+            (
+                "nhanvien",
+                "41F3D41941387F7DA840EEEA6702B69F",
+                "9C0C9CA7AB754B7D9F1082E9C9EED42C1C21593F7A836C3C3CEB3BD03D3A075D",
+                2,
+            ),
         ):
-            salt, password_hash = main_module.hash_password(password)
             connection.exec_driver_sql(
                 """INSERT INTO AppUsers
                    (Username, PasswordSalt, PasswordHash, RoleId, IsActive)
                    VALUES (?, ?, ?, ?, 1)""",
-                (username, salt, password_hash, role_id),
+                (username, bytes.fromhex(salt_hex), bytes.fromhex(hash_hex), role_id),
             )
 
         connection.exec_driver_sql(
@@ -119,7 +129,7 @@ def client():
     test_client.__enter__()
     login_response = test_client.post(
         "/api/login",
-        json={"username": "quanly", "password": "manager-test-password"},
+        json={"username": "quanly", "password": "123456"},
     )
     assert login_response.status_code == 200
     yield test_client
@@ -158,7 +168,7 @@ def test_manager_and_staff_permissions_are_enforced_by_api(client):
     staff = TestClient(app)
     login_response = staff.post(
         "/api/login",
-        json={"username": "nhanvien", "password": "staff-test-password"},
+        json={"username": "nhanvien", "password": "123456"},
     )
     assert login_response.status_code == 200
     cookie = login_response.headers["set-cookie"].lower()
@@ -187,7 +197,7 @@ def test_account_permissions_and_active_status_are_checked_from_database():
     staff = TestClient(app)
     assert staff.post(
         "/api/login",
-        json={"username": "nhanvien", "password": "staff-test-password"},
+        json={"username": "nhanvien", "password": "123456"},
     ).status_code == 200
 
     with ENGINE.begin() as connection:
@@ -234,6 +244,8 @@ def test_binary_image_columns_are_excluded_from_table_responses(client):
 
 def test_sqlserver_dialect_generates_sqlserver_queries(monkeypatch):
     from sqlalchemy.dialects import mssql
+    from sqlalchemy.dialects.mssql.pyodbc import MSDialect_pyodbc
+    from sqlalchemy.engine import make_url
 
     monkeypatch.setattr(main_module, "ENGINE", SimpleNamespace(dialect=mssql.dialect()))
     assert main_module.quote_identifier("Order Details") == "[Order Details]"
@@ -244,6 +256,41 @@ def test_sqlserver_dialect_generates_sqlserver_queries(monkeypatch):
     assert "OUTPUT INSERTED.[CustomerID] VALUES" in main_module.returning_identity(
         "INSERT INTO [dbo].[Customers] ([CustomerID]) VALUES (?)", "CustomerID"
     )
+    windows_auth_url = make_url(
+        "mssql+pyodbc://@localhost\\SQLEXPRESS/QLBH_ThucHanh"
+        "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
+    )
+    connect_args = MSDialect_pyodbc().create_connect_args(windows_auth_url)[0][0]
+    assert "Server=localhost\\SQLEXPRESS" in connect_args
+    assert "Trusted_Connection=Yes" in connect_args
+    assert "UID=" not in connect_args
+    assert "PWD=" not in connect_args
+
+
+def test_seeded_demo_passwords_match_account_sql_hashes():
+    seed_hashes = {
+        "quanly": (
+            "20AABDB07D644D26FA404C114E957702",
+            "E166731E957BCDCDEF2E39998655F55C28BBF38C7F88E4E9560687FE00765328",
+        ),
+        "nhanvien": (
+            "41F3D41941387F7DA840EEEA6702B69F",
+            "9C0C9CA7AB754B7D9F1082E9C9EED42C1C21593F7A836C3C3CEB3BD03D3A075D",
+        ),
+    }
+    for salt_hex, hash_hex in seed_hashes.values():
+        assert main_module.password_digest("123456", bytes.fromhex(salt_hex)) == bytes.fromhex(
+            hash_hex
+        )
+    sql = (Path(__file__).resolve().parents[1] / "database" / "Account.sql").read_text()
+    for username, (salt_hex, hash_hex) in seed_hashes.items():
+        seed_statement = re.search(
+            rf"SELECT N'{username}',\s*(0x[0-9A-F]+),\s*(0x[0-9A-F]+),",
+            sql,
+        )
+        assert seed_statement is not None
+        assert seed_statement.group(1).lower() == f"0x{salt_hex.lower()}"
+        assert seed_statement.group(2).lower() == f"0x{hash_hex.lower()}"
 
 
 def test_tables_without_primary_keys_are_not_updated_or_deleted(client):

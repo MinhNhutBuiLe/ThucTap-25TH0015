@@ -10,20 +10,38 @@ Website quản lý dữ liệu Northwind được đặt trong `web/`; mã tích
 
 ## Cài đặt và cấu hình
 
-Tạo database mẫu bằng SSMS bằng cách chạy `database/QLBH-northwindDatabase.sql`. Script tạo lại các bảng nghiệp vụ nên chỉ chạy trên database mới hoặc khi có thể xóa dữ liệu hiện có. Sau đó chạy `database/Account.sql` trong SSMS để tạo bảng tài khoản, role và quyền (`quanly`, `nhanvien`).
+Tạo database mẫu bằng SSMS bằng cách chạy `database/QLBH-northwindDatabase.sql`. Script tạo lại các bảng nghiệp vụ nên chỉ chạy trên database mới hoặc khi có thể xóa dữ liệu hiện có. Sau đó chạy `database/Account.sql` trong SSMS để tạo bảng tài khoản, role và quyền (`quanly`, `nhanvien`), đồng thời tạo sẵn hai tài khoản website:
 
-Nếu chưa có SQL Login cho website, tạo login và user database bằng SSMS (thay mật khẩu mẫu):
+| Tên đăng nhập | Mật khẩu | Quyền |
+|---|---|---|
+| `quanly` | `123456` | Xem dữ liệu, quản lý dữ liệu, tạo đơn hàng |
+| `nhanvien` | `123456` | Xem dữ liệu, tạo đơn hàng |
+
+Mật khẩu mặc định yếu, chỉ dùng cho demo cục bộ. Không triển khai công khai hoặc dùng dữ liệu thật với các tài khoản này. Chạy lại `Account.sql` sẽ đặt lại mật khẩu và role của hai tài khoản này theo cấu hình demo.
+
+Website dùng **Windows Authentication** để kết nối SQL Server. Trong SSMS, kết nối bằng Windows Authentication với đúng Windows account sẽ chạy Uvicorn (hoặc account dịch vụ chạy app), rồi chạy đoạn SQL dưới đây trong database `QLBH_ThucHanh` để cấp quyền cho Windows login hiện tại:
 
 ```sql
-USE [master];
-CREATE LOGIN [qlbh_app] WITH PASSWORD = 'ThayBangMatKhauSQLManh!';
-GO
 USE [QLBH_ThucHanh];
-CREATE USER [qlbh_app] FOR LOGIN [qlbh_app];
-GRANT CONNECT TO [qlbh_app];
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO [qlbh_app];
+DECLARE @login sysname = SUSER_SNAME();
+IF SUSER_SID(@login) IS NULL
+    THROW 50001, 'Windows login hiện tại chưa được đăng ký trong SQL Server.', 1;
+
+IF DATABASE_PRINCIPAL_ID(@login) IS NULL
+BEGIN
+    DECLARE @create_user nvarchar(max) =
+        N'CREATE USER ' + QUOTENAME(@login) + N' FOR LOGIN ' + QUOTENAME(@login) + N';';
+    EXEC sys.sp_executesql @create_user;
+END;
+
+DECLARE @grant_permissions nvarchar(max) =
+    N'GRANT CONNECT TO ' + QUOTENAME(@login) + N'; ' +
+    N'GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO ' + QUOTENAME(@login) + N';';
+EXEC sys.sp_executesql @grant_permissions;
 GO
 ```
+
+Không cần tạo SQL Login hoặc đưa username/password SQL Server vào `.env`. Nếu ứng dụng chạy dưới tài khoản Windows khác (ví dụ Windows Service), kết nối và cấp quyền cho đúng tài khoản dịch vụ đó.
 
 Tạo môi trường và file cấu hình trong thư mục gốc repo:
 
@@ -34,28 +52,27 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Sửa `.env` để cấu hình `DATABASE_URL` và `WEB_SESSION_SECRET` ngẫu nhiên dài tối thiểu 32 ký tự. Tên đăng nhập, mật khẩu băm và role được lưu trong SQL, không lưu trong `.env`. Ví dụ tạo khóa trên PowerShell:
+`.env.example` đã cấu hình `DATABASE_URL` theo SQL Server Express với Windows Authentication. Nếu dùng server/instance khác, sửa host trong URL; giữ URL không có username/password. Chỉ cần thêm `WEB_SESSION_SECRET` ngẫu nhiên dài tối thiểu 32 ký tự. Tên đăng nhập, mật khẩu băm và role website được lưu trong SQL, không lưu trong `.env`. Ví dụ tạo khóa trên PowerShell:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Để tạo tài khoản, chạy lệnh sau trong thư mục repo. Chương trình sẽ hỏi mật khẩu mà không hiển thị trên màn hình và lưu PBKDF2 hash cùng salt vào database:
+Hai tài khoản mặc định lưu mật khẩu dưới dạng PBKDF2 hash cùng salt. Để tạo thêm tài khoản với mật khẩu riêng, chạy lệnh sau trong thư mục repo. Chương trình sẽ hỏi mật khẩu mà không hiển thị trên màn hình:
 
 ```powershell
-python -m web.create_account --role quanly --username quanly
-python -m web.create_account --role nhanvien --username nhanvien
+python -m web.create_account --role nhanvien --username nhanvien2
 ```
 
-Mật khẩu website cần ít nhất 12 ký tự. Không dùng chung mật khẩu SQL Server và website, không commit `.env`. Với truy cập qua HTTPS, đặt `WEB_COOKIE_SECURE=true`; khi phát triển trên localhost HTTP, để `false`.
+Tài khoản tạo thêm cần mật khẩu ít nhất 12 ký tự. Không dùng chung mật khẩu website với tài khoản Windows. Với truy cập qua HTTPS, đặt `WEB_COOKIE_SECURE=true`; khi phát triển trên localhost HTTP, để `false`.
 
-Ví dụ `DATABASE_URL` với SQLExpress:
+Ví dụ `DATABASE_URL` với SQLExpress và Windows Authentication:
 
 ```text
-mssql+pyodbc://qlbh_app:<mat-khau-url-encode>@localhost\SQLEXPRESS/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+mssql+pyodbc://@localhost\SQLEXPRESS/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
 ```
 
-SQL Login chỉ dùng để kết nối database, không phải tài khoản đăng nhập website. Ứng dụng không tự tạo hoặc thay đổi schema Northwind; login SQL runtime chỉ cần quyền `SELECT`, `INSERT`, `UPDATE`, `DELETE` trên schema `dbo`.
+Ứng dụng không tự tạo hoặc thay đổi schema Northwind; Windows login dùng để chạy ứng dụng cần quyền `SELECT`, `INSERT`, `UPDATE`, `DELETE` trên schema `dbo`.
 
 ## Chạy website
 

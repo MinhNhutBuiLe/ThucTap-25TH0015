@@ -30,7 +30,10 @@ SESSION_COOKIE = "northwind_session"
 SESSION_LIFETIME = 8 * 60 * 60
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
-    raise RuntimeError("Set DATABASE_URL to a SQL Server connection string before starting the app.")
+    raise RuntimeError(
+        "Set DATABASE_URL to a SQL Server connection string. "
+        "For Windows Authentication, omit the username and password from the URL."
+    )
 ENGINE: Engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 PRIMARY_KEYS: dict[str, tuple[str, ...]] = {
     "Employees": ("EmployeeID",),

@@ -97,3 +97,36 @@ WHERE r.RoleCode = N'nhanvien'
         AND assigned.PermissionCode = p.PermissionCode
   );
 GO
+
+UPDATE dbo.AppUsers
+SET PasswordSalt = 0x20AABDB07D644D26FA404C114E957702,
+    PasswordHash = 0xE166731E957BCDCDEF2E39998655F55C28BBF38C7F88E4E9560687FE00765328,
+    RoleId = (SELECT RoleId FROM dbo.AppRoles WHERE RoleCode = N'quanly'),
+    IsActive = 1
+WHERE Username = N'quanly';
+
+INSERT INTO dbo.AppUsers (Username, PasswordSalt, PasswordHash, RoleId)
+SELECT N'quanly',
+       0x20AABDB07D644D26FA404C114E957702,
+       0xE166731E957BCDCDEF2E39998655F55C28BBF38C7F88E4E9560687FE00765328,
+       r.RoleId
+FROM dbo.AppRoles AS r
+WHERE r.RoleCode = N'quanly'
+  AND NOT EXISTS (SELECT 1 FROM dbo.AppUsers WHERE Username = N'quanly');
+
+UPDATE dbo.AppUsers
+SET PasswordSalt = 0x41F3D41941387F7DA840EEEA6702B69F,
+    PasswordHash = 0x9C0C9CA7AB754B7D9F1082E9C9EED42C1C21593F7A836C3C3CEB3BD03D3A075D,
+    RoleId = (SELECT RoleId FROM dbo.AppRoles WHERE RoleCode = N'nhanvien'),
+    IsActive = 1
+WHERE Username = N'nhanvien';
+
+INSERT INTO dbo.AppUsers (Username, PasswordSalt, PasswordHash, RoleId)
+SELECT N'nhanvien',
+       0x41F3D41941387F7DA840EEEA6702B69F,
+       0x9C0C9CA7AB754B7D9F1082E9C9EED42C1C21593F7A836C3C3CEB3BD03D3A075D,
+       r.RoleId
+FROM dbo.AppRoles AS r
+WHERE r.RoleCode = N'nhanvien'
+  AND NOT EXISTS (SELECT 1 FROM dbo.AppUsers WHERE Username = N'nhanvien');
+GO
