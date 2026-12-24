@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import time
 from decimal import Decimal
 from contextlib import asynccontextmanager, contextmanager
@@ -228,6 +229,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     validate_auth_config()
     with database() as connection:
         validate_business_schema(connection.sqlalchemy_connection)
+        validate_account_schema(connection)
     yield
 
 
@@ -311,6 +313,31 @@ def validate_business_schema(connection: Connection) -> None:
         )
 
 
+def validate_account_schema(connection: DBConnection) -> None:
+    inspector = inspect(connection.sqlalchemy_connection)
+    if ENGINE.dialect.name == "mssql":
+        available = set(inspector.get_table_names(schema="dbo"))
+    else:
+        available = set(inspector.get_table_names())
+    required_tables = {"AppRoles", "AppPermissions", "RolePermissions", "AppUsers"}
+    if not required_tables.issubset(available):
+        raise RuntimeError(
+            "Account tables are missing. Run database/Account.sql before starting the website."
+        )
+    required = {"quanly", "nhanvien"}
+    configured = {
+        row["RoleCode"]
+        for row in connection.execute(
+            f"SELECT RoleCode FROM {account_table('AppRoles')}"
+        ).fetchall()
+    }
+    if not required.issubset(configured):
+        raise RuntimeError(
+            "Account database is missing the quanly/nhanvien roles. "
+            "Run database/Account.sql before starting the website."
+        )
+
+
 def row_to_dict(row: DBRow) -> dict[str, Any]:
     return {key: row[key] for key in row.keys()}
 
@@ -335,50 +362,40 @@ def serialize_table(table: str, connection: DBConnection) -> dict[str, Any]:
     }
 
 
-def auth_accounts() -> dict[str, dict[str, str]]:
-    return {
-        os.getenv("WEB_MANAGER_USERNAME", "quanly"): {
-            "password": os.getenv("WEB_MANAGER_PASSWORD", ""),
-            "role": "quanly",
-        },
-        os.getenv("WEB_STAFF_USERNAME", "nhanvien"): {
-            "password": os.getenv("WEB_STAFF_PASSWORD", ""),
-            "role": "nhanvien",
-        },
-    }
+def account_table(name: str) -> str:
+    if ENGINE.dialect.name == "mssql":
+        return f"{quote_identifier('dbo')}.{quote_identifier(name)}"
+    return quote_identifier(name)
 
 
 def validate_auth_config() -> None:
-    accounts = auth_accounts()
     secret = os.getenv("WEB_SESSION_SECRET", "")
-    if len(accounts) != 2 or any(not account["password"] for account in accounts.values()):
-        raise RuntimeError(
-            "Set distinct WEB_MANAGER_USERNAME/WEB_STAFF_USERNAME and both "
-            "WEB_MANAGER_PASSWORD and WEB_STAFF_PASSWORD before starting the website."
-        )
-    if any(len(account["password"]) < 12 for account in accounts.values()):
-        raise RuntimeError("Both website passwords must contain at least 12 characters.")
     if len(secret) < 32:
         raise RuntimeError("Set WEB_SESSION_SECRET to a random value of at least 32 characters.")
 
 
-def password_digest(password: str, username: str) -> bytes:
-    salt = hashlib.sha256(f"northwind-auth:{username}".encode()).digest()
+def password_digest(password: str, salt: bytes) -> bytes:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
 
 
-def session_token(username: str, role: str) -> str:
+def hash_password(password: str) -> tuple[bytes, bytes]:
+    salt = secrets.token_bytes(16)
+    return salt, password_digest(password, salt)
+
+
+def session_token(username: str) -> str:
     expires = int(time.time()) + SESSION_LIFETIME
-    payload = base64.urlsafe_b64encode(
-        json.dumps({"username": username, "role": role, "expires": expires}).encode()
-    ).decode().rstrip("=")
+    payload = base64.urlsafe_b64encode(json.dumps({
+        "username": username,
+        "expires": expires,
+    }).encode()).decode().rstrip("=")
     signature = hmac.new(
         os.environ["WEB_SESSION_SECRET"].encode(), payload.encode(), hashlib.sha256
     ).digest()
     return f"{payload}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
 
 
-def authenticated_user(token: str | None) -> dict[str, str] | None:
+def authenticated_user(token: str | None) -> dict[str, Any] | None:
     if not token or "." not in token:
         return None
     payload, encoded_signature = token.rsplit(".", 1)
@@ -391,14 +408,25 @@ def authenticated_user(token: str | None) -> dict[str, str] | None:
             return None
         decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
         data = json.loads(decoded)
-        account = auth_accounts().get(data["username"])
-        if (
-            not account
-            or account["role"] != data["role"]
-            or int(data["expires"]) <= int(time.time())
-        ):
+        if int(data["expires"]) <= int(time.time()):
             return None
-        return {"username": data["username"], "role": account["role"]}
+        with database() as connection:
+            rows = connection.execute(
+                f"""SELECT roles.RoleCode, permissions.PermissionCode
+                   FROM {account_table('AppUsers')} users
+                   JOIN {account_table('AppRoles')} roles ON roles.RoleId = users.RoleId
+                   LEFT JOIN {account_table('RolePermissions')} permissions
+                     ON permissions.RoleId = roles.RoleId
+                   WHERE users.Username = ? AND users.IsActive = 1""",
+                (data["username"],),
+            ).fetchall()
+        if not rows:
+            return None
+        return {
+            "username": data["username"],
+            "role": rows[0]["RoleCode"],
+            "permissions": [row["PermissionCode"] for row in rows if row["PermissionCode"]],
+        }
     except (ValueError, KeyError, TypeError, json.JSONDecodeError):
         return None
 
@@ -427,14 +455,17 @@ async def protect_api(request: Request, call_next: Any) -> Response:
         if not user:
             return JSONResponse(status_code=401, content={"detail": "Vui lòng đăng nhập."})
         request.state.user = user
-        if (
-            request.method in {"POST", "PUT", "PATCH", "DELETE"}
-            and path != "/api/orders"
-            and user["role"] != "quanly"
-        ):
+        permission = (
+            "orders.create"
+            if request.method == "POST" and path == "/api/orders"
+            else "data.write"
+            if request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            else "data.read"
+        )
+        if permission not in user["permissions"]:
             return JSONResponse(
                 status_code=403,
-                content={"detail": "Chỉ quản lý được phép thay đổi dữ liệu."},
+                content={"detail": "Tài khoản không có quyền thực hiện thao tác này."},
             )
     return await call_next(request)
 
@@ -446,21 +477,26 @@ def home() -> FileResponse:
 
 @app.post("/api/login")
 def login(payload: LoginInput, response: Response) -> dict[str, Any]:
-    accounts = auth_accounts()
-    account = accounts.get(payload.username)
-    expected_password = account["password"] if account else "invalid-account-password"
-    matches = hmac.compare_digest(
-        password_digest(payload.password, payload.username),
-        password_digest(expected_password, payload.username),
-    )
+    with database() as connection:
+        account = connection.execute(
+            f"""SELECT users.Username, users.PasswordSalt, users.PasswordHash,
+                      roles.RoleCode
+               FROM {account_table('AppUsers')} users
+               JOIN {account_table('AppRoles')} roles ON roles.RoleId = users.RoleId
+               WHERE users.Username = ? AND users.IsActive = 1""",
+            (payload.username,),
+        ).fetchone()
+    salt = bytes(account["PasswordSalt"]) if account else bytes(16)
+    expected_hash = bytes(account["PasswordHash"]) if account else bytes(32)
+    matches = hmac.compare_digest(password_digest(payload.password, salt), expected_hash)
     if not account or not matches:
         raise HTTPException(status_code=401, detail="Tên đăng nhập hoặc mật khẩu không đúng.")
-    set_session_cookie(response, session_token(payload.username, account["role"]))
-    return {"username": payload.username, "role": account["role"]}
+    set_session_cookie(response, session_token(account["Username"]))
+    return {"username": account["Username"], "role": account["RoleCode"]}
 
 
 @app.get("/api/me")
-def current_session(request: Request) -> dict[str, str]:
+def current_session(request: Request) -> dict[str, Any]:
     user = authenticated_user(request.cookies.get(SESSION_COOKIE))
     if not user:
         raise HTTPException(status_code=401, detail="Vui lòng đăng nhập.")

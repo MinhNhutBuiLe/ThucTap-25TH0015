@@ -10,7 +10,7 @@ Website quản lý dữ liệu Northwind được đặt trong `web/`; mã tích
 
 ## Cài đặt và cấu hình
 
-Tạo database mẫu bằng SSMS bằng cách chạy `database/QLBH-northwindDatabase.sql`. Script tạo lại các bảng nghiệp vụ nên chỉ chạy trên database mới hoặc khi có thể xóa dữ liệu hiện có.
+Tạo database mẫu bằng SSMS bằng cách chạy `database/QLBH-northwindDatabase.sql`. Script tạo lại các bảng nghiệp vụ nên chỉ chạy trên database mới hoặc khi có thể xóa dữ liệu hiện có. Sau đó chạy `database/Account.sql` trong SSMS để tạo bảng tài khoản, role và quyền (`quanly`, `nhanvien`).
 
 Nếu chưa có SQL Login cho website, tạo login và user database bằng SSMS (thay mật khẩu mẫu):
 
@@ -34,13 +34,20 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Sửa `.env` với địa chỉ SQL Server, mật khẩu mạnh cho từng vai trò và một khóa phiên ngẫu nhiên dài tối thiểu 32 ký tự. Ví dụ tạo khóa trên PowerShell:
+Sửa `.env` để cấu hình `DATABASE_URL` và `WEB_SESSION_SECRET` ngẫu nhiên dài tối thiểu 32 ký tự. Tên đăng nhập, mật khẩu băm và role được lưu trong SQL, không lưu trong `.env`. Ví dụ tạo khóa trên PowerShell:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-`WEB_MANAGER_USERNAME` mặc định là `quanly`; `WEB_STAFF_USERNAME` mặc định là `nhanvien`. Mỗi mật khẩu website phải có ít nhất 12 ký tự. Không dùng chung mật khẩu SQL Server và website, không commit `.env`. Với truy cập qua HTTPS, đặt `WEB_COOKIE_SECURE=true`; khi phát triển trên localhost HTTP, để `false`.
+Để tạo tài khoản, chạy lệnh sau trong thư mục repo. Chương trình sẽ hỏi mật khẩu mà không hiển thị trên màn hình và lưu PBKDF2 hash cùng salt vào database:
+
+```powershell
+python -m web.create_account --role quanly --username quanly
+python -m web.create_account --role nhanvien --username nhanvien
+```
+
+Mật khẩu website cần ít nhất 12 ký tự. Không dùng chung mật khẩu SQL Server và website, không commit `.env`. Với truy cập qua HTTPS, đặt `WEB_COOKIE_SECURE=true`; khi phát triển trên localhost HTTP, để `false`.
 
 Ví dụ `DATABASE_URL` với SQLExpress:
 
@@ -56,7 +63,7 @@ SQL Login chỉ dùng để kết nối database, không phải tài khoản đ�
 uvicorn web.app.main:app --reload
 ```
 
-Mở `http://127.0.0.1:8000`. Tất cả API nghiệp vụ yêu cầu đăng nhập. `quanly` được thêm/sửa/xóa dữ liệu và tạo đơn hàng; `nhanvien` có quyền xem và tạo đơn hàng nhưng không được tạo, sửa hoặc xóa dữ liệu nghiệp vụ. Backend kiểm tra quyền cho từng yêu cầu, không chỉ ẩn nút trên giao diện.
+Mở `http://127.0.0.1:8000`. Tất cả API nghiệp vụ yêu cầu đăng nhập. Quyền được truy vấn từ các bảng `AppRoles`, `AppPermissions`, `RolePermissions`; `quanly` được thêm/sửa/xóa dữ liệu và tạo đơn hàng; `nhanvien` có quyền xem và tạo đơn hàng nhưng không được thay đổi dữ liệu nghiệp vụ. Backend kiểm tra quyền đã gán trong SQL ở từng yêu cầu.
 
 ## Thư mục `agent`
 

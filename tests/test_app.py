@@ -8,10 +8,6 @@ from fastapi.testclient import TestClient
 
 TEST_DIRECTORY = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEST_DIRECTORY.name) / 'test.sqlite3'}"
-os.environ["WEB_MANAGER_USERNAME"] = "quanly"
-os.environ["WEB_MANAGER_PASSWORD"] = "manager-test-password"
-os.environ["WEB_STAFF_USERNAME"] = "nhanvien"
-os.environ["WEB_STAFF_PASSWORD"] = "staff-test-password"
 os.environ["WEB_SESSION_SECRET"] = "test-session-secret-with-more-than-32-characters"
 
 import web.app.main as main_module  # noqa: E402
@@ -35,6 +31,57 @@ def create_test_schema():
                     )
             connection.exec_driver_sql(
                 f"CREATE TABLE {quote_identifier(table)} ({', '.join(definitions)})"
+            )
+
+        connection.exec_driver_sql(
+            """CREATE TABLE AppRoles (
+                RoleId INTEGER PRIMARY KEY,
+                RoleCode TEXT UNIQUE NOT NULL
+            )"""
+        )
+        connection.exec_driver_sql(
+            """CREATE TABLE AppPermissions (
+                PermissionCode TEXT PRIMARY KEY,
+                Description TEXT NOT NULL
+            )"""
+        )
+        connection.exec_driver_sql(
+            """CREATE TABLE RolePermissions (
+                RoleId INTEGER NOT NULL,
+                PermissionCode TEXT NOT NULL
+            )"""
+        )
+        connection.exec_driver_sql(
+            """CREATE TABLE AppUsers (
+                Username TEXT PRIMARY KEY,
+                PasswordSalt BLOB NOT NULL,
+                PasswordHash BLOB NOT NULL,
+                RoleId INTEGER NOT NULL,
+                IsActive INTEGER NOT NULL
+            )"""
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO AppRoles (RoleId, RoleCode) VALUES (1, 'quanly'), (2, 'nhanvien')"
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO AppPermissions (PermissionCode, Description) VALUES
+                ('data.read', 'Read'), ('data.write', 'Write'), ('orders.create', 'Create orders')"""
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO RolePermissions (RoleId, PermissionCode) VALUES
+                (1, 'data.read'), (1, 'data.write'), (1, 'orders.create'),
+                (2, 'data.read'), (2, 'orders.create')"""
+        )
+        for username, password, role_id in (
+            ("quanly", "manager-test-password", 1),
+            ("nhanvien", "staff-test-password", 2),
+        ):
+            salt, password_hash = main_module.hash_password(password)
+            connection.exec_driver_sql(
+                """INSERT INTO AppUsers
+                   (Username, PasswordSalt, PasswordHash, RoleId, IsActive)
+                   VALUES (?, ?, ?, ?, 1)""",
+                (username, salt, password_hash, role_id),
             )
 
         connection.exec_driver_sql(
@@ -104,7 +151,7 @@ def test_login_is_required_and_ai_is_not_exposed(client):
 
     with ENGINE.connect() as connection:
         tables = set(main_module.inspect(connection).get_table_names())
-    assert "users" not in tables
+    assert "AppUsers" in tables
 
 
 def test_manager_and_staff_permissions_are_enforced_by_api(client):
@@ -134,6 +181,38 @@ def test_manager_and_staff_permissions_are_enforced_by_api(client):
     logout_response = staff.post("/api/logout")
     assert logout_response.status_code == 200
     assert staff.get("/api/me").status_code == 401
+
+
+def test_account_permissions_and_active_status_are_checked_from_database():
+    staff = TestClient(app)
+    assert staff.post(
+        "/api/login",
+        json={"username": "nhanvien", "password": "staff-test-password"},
+    ).status_code == 200
+
+    with ENGINE.begin() as connection:
+        connection.exec_driver_sql(
+            "DELETE FROM RolePermissions WHERE RoleId = 2 AND PermissionCode = 'orders.create'"
+        )
+    assert staff.post(
+        "/api/orders",
+        json={"customer_id": "VINET", "items": [{"product_id": "1", "quantity": 1}]},
+    ).status_code == 403
+
+    with ENGINE.begin() as connection:
+        connection.exec_driver_sql(
+            "UPDATE AppUsers SET IsActive = 0 WHERE Username = 'nhanvien'"
+        )
+    assert staff.get("/api/tables/Products").status_code == 401
+
+    with ENGINE.begin() as connection:
+        connection.exec_driver_sql(
+            "UPDATE AppUsers SET IsActive = 1 WHERE Username = 'nhanvien'"
+        )
+        connection.exec_driver_sql(
+            """INSERT INTO RolePermissions (RoleId, PermissionCode)
+               VALUES (2, 'orders.create')"""
+        )
 
 
 def test_binary_image_columns_are_excluded_from_table_responses(client):
