@@ -1,5 +1,5 @@
-# Optional AI service
+# Northwind AI assistant
 
-The website does not load or expose this module. `assistant.py` contains the previous Northwind assistant logic for future, separately configured integration work. Its imports point to the website's database helpers, so importing it requires the project dependencies and a valid `DATABASE_URL`; API handlers are intentionally not registered by the web app.
+`assistant.py` implements the read-only chat service mounted by `web.app.main`. The browser calls authenticated endpoints on the website; it never receives provider API keys or connects directly to SQL Server or an AI provider.
 
-Install `agent/requirements.txt` only when working on this integration. Copy `.env.example` to `.env` inside this folder to configure AI providers. Never commit the resulting `.env` file or credentials.
+Create `agent/.env` from `.env.example` to configure Ollama (local) or Gemini (cloud). Install dependencies from the repository root with `python -m pip install -r requirements.txt`. See [`../agent.txt`](../agent.txt) for the complete architecture, setup, privacy boundaries, and operations guide.

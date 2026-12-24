@@ -137,23 +137,40 @@ def client():
     TEST_DIRECTORY.cleanup()
 
 
-def test_login_is_required_and_ai_is_not_exposed(client):
+def test_login_is_required_and_assistant_is_read_only_for_authenticated_users(
+    client, monkeypatch
+):
     page = client.get("/")
     assert page.status_code == 200
     assert 'id="app-shell" class="app-shell"' in page.text
     assert 'id="auth-screen"' in page.text
-    assert "AI Assistant" not in page.text
-    assert "assistant-config" not in page.text
-    assert client.get("/api/assistant-config").status_code == 404
-    assert client.post("/api/assistant", json={}).status_code == 404
+    assert 'id="assistant-launcher"' in page.text
 
     anonymous = TestClient(app)
     assert anonymous.get("/api/tables/Products").status_code == 401
     assert anonymous.get("/api/me").status_code == 401
+    assert anonymous.get("/api/assistant-config").status_code == 401
+    assert anonymous.post(
+        "/api/assistant",
+        json={"provider": "local", "message": "Tìm sản phẩm Chai"},
+    ).status_code == 401
     assert anonymous.post(
         "/api/login",
         json={"username": "quanly", "password": "invalid-password"},
     ).status_code == 401
+
+    monkeypatch.setattr(
+        main_module,
+        "assistant",
+        lambda payload: {"reply": "Có sản phẩm Chai.", "provider": payload.provider},
+    )
+    assert client.get("/api/assistant-config").status_code == 200
+    response = client.post(
+        "/api/assistant",
+        json={"provider": "local", "message": "Tìm sản phẩm Chai"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"reply": "Có sản phẩm Chai.", "provider": "local"}
 
     assert client.get("/api/tables/Products").json()["total"] == 1
     assert client.get("/api/tables/Orders").json()["total"] == 1
@@ -164,7 +181,7 @@ def test_login_is_required_and_ai_is_not_exposed(client):
     assert "AppUsers" in tables
 
 
-def test_manager_and_staff_permissions_are_enforced_by_api(client):
+def test_manager_and_staff_permissions_are_enforced_by_api(client, monkeypatch):
     staff = TestClient(app)
     login_response = staff.post(
         "/api/login",
@@ -177,6 +194,15 @@ def test_manager_and_staff_permissions_are_enforced_by_api(client):
     assert login_response.json()["role"] == "nhanvien"
     assert staff.get("/api/me").json()["role"] == "nhanvien"
     assert staff.get("/api/tables/Products").status_code == 200
+    monkeypatch.setattr(
+        main_module,
+        "assistant",
+        lambda payload: {"reply": "Có sản phẩm Chai.", "provider": payload.provider},
+    )
+    assert staff.post(
+        "/api/assistant",
+        json={"provider": "local", "message": "Tìm sản phẩm Chai"},
+    ).status_code == 200
 
     write = {
         "values": {"CustomerID": "STAFF", "CompanyName": "Nhân viên không được tạo"},

@@ -1,6 +1,7 @@
 """Optional Northwind assistant service; deliberately not mounted by the website."""
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any, Literal
@@ -14,7 +15,8 @@ from web.app.main import (
     revenue_expression, row_to_dict, sales_summary, top_clause, year_expression,
 )
 
-load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
+logger = logging.getLogger(__name__)
 
 
 class ChatMessage(BaseModel):
@@ -319,7 +321,8 @@ def assistant(payload: AssistantInput) -> dict[str, str]:
     except HTTPException:
         raise
     except Exception as exc:
+        logger.exception("Assistant provider request failed", extra={"provider": payload.provider})
         raise HTTPException(
             status_code=502,
-            detail=f"Không gọi được {payload.provider} AI: {exc}",
+            detail=f"Không gọi được {payload.provider} AI; hãy kiểm tra cấu hình và log máy chủ.",
         ) from exc

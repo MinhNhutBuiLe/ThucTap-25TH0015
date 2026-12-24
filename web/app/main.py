@@ -461,6 +461,8 @@ async def protect_api(request: Request, call_next: Any) -> Response:
         permission = (
             "orders.create"
             if request.method == "POST" and path == "/api/orders"
+            else "data.read"
+            if request.method == "POST" and path == "/api/assistant"
             else "data.write"
             if request.method in {"POST", "PUT", "PATCH", "DELETE"}
             else "data.read"
@@ -1039,3 +1041,19 @@ def reports() -> dict[str, Any]:
             "top_products": [row_to_dict(row) for row in top_products],
             "customers_by_city": [row_to_dict(row) for row in city_customers],
         }
+
+
+from agent.assistant import AssistantInput, assistant  # noqa: E402
+
+
+@app.get("/api/assistant-config")
+def assistant_config() -> dict[str, str]:
+    default_provider = os.getenv("AI_DEFAULT_PROVIDER", "local")
+    if default_provider not in {"local", "cloud"}:
+        default_provider = "local"
+    return {"default_provider": default_provider}
+
+
+@app.post("/api/assistant")
+def assistant_chat(payload: AssistantInput) -> dict[str, str]:
+    return assistant(payload)

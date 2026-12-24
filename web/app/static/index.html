@@ -123,6 +123,39 @@
           <div id="report-content"></div>
         </section>
       </main>
+      <button id="assistant-launcher" class="assistant-launcher" type="button" aria-label="Mở trợ lý AI" aria-expanded="false">✦</button>
+      <section id="assistant-panel" class="assistant-panel" role="dialog" aria-modal="false" aria-labelledby="assistant-title" hidden>
+        <header class="assistant-header">
+          <div><span class="assistant-mark">✦</span><span><strong id="assistant-title">Trợ lý Northwind</strong><small>Tra cứu dữ liệu bán hàng</small></span></div>
+          <div class="assistant-header-actions">
+            <button id="assistant-clear" class="icon-button" type="button" aria-label="Xóa hội thoại" title="Xóa hội thoại">↻</button>
+            <button id="assistant-close" class="icon-button" type="button" aria-label="Đóng chat">×</button>
+          </div>
+        </header>
+        <div id="assistant-messages" class="assistant-messages" aria-live="polite">
+          <div class="assistant-message assistant-reply">Xin chào! Mình có thể giúp tra cứu sản phẩm, khách hàng, đơn hàng và số liệu bán hàng Northwind.</div>
+        </div>
+        <form id="assistant-form" class="assistant-form">
+          <label class="assistant-provider-label">Chế độ
+            <select id="assistant-provider">
+              <option value="local">Local AI · Ollama</option>
+              <option value="cloud">Cloud AI · Gemini</option>
+            </select>
+          </label>
+          <label id="assistant-task-label" class="assistant-provider-label" hidden>Phân tích có sẵn
+            <select id="assistant-task">
+              <option value="sales_overview">Tổng quan bán hàng</option>
+              <option value="yearly_trend">Xu hướng doanh thu theo năm</option>
+              <option value="category_performance">Hiệu quả danh mục</option>
+            </select>
+          </label>
+          <div class="assistant-compose">
+            <textarea id="assistant-input" rows="2" maxlength="4000" placeholder="Hỏi về sản phẩm, đơn hàng..."></textarea>
+            <button id="assistant-send" class="button primary" type="submit" aria-label="Gửi tin nhắn">➤</button>
+          </div>
+          <small id="assistant-hint" class="assistant-hint">Local AI tra cứu dữ liệu Northwind; chỉ đọc, không sửa dữ liệu.</small>
+        </form>
+      </section>
     </div>
 
     <div id="record-dialog" class="dialog-backdrop" hidden>

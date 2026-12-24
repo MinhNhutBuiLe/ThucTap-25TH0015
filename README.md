@@ -1,6 +1,6 @@
 # Northwind ERP & Supply Chain
 
-Website quản lý dữ liệu Northwind được đặt trong `web/`; mã tích hợp AI cũ được tách riêng trong `agent/` và không được website import hay cung cấp API. Website có đăng nhập với hai vai trò `quanly` và `nhanvien`.
+Website quản lý dữ liệu Northwind được đặt trong `web/`; dịch vụ trợ lý AI nằm trong `agent/` và được tích hợp với website qua cửa sổ chat sau khi đăng nhập. Website có đăng nhập với hai vai trò `quanly` và `nhanvien`.
 
 ## Yêu cầu
 
@@ -71,6 +71,8 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
+Khi dùng trợ lý AI, sao chép `agent/.env.example` thành `agent/.env` và cấu hình Ollama local (mặc định) hoặc Gemini. Client AI đã nằm trong `requirements.txt`. Không commit `agent/.env` hoặc API key. Hướng dẫn chi tiết về luồng tích hợp, dữ liệu gửi đến từng provider và vận hành nằm trong [`agent.txt`](agent.txt).
+
 `.env.example` đã cấu hình `DATABASE_URL` theo SQL Server Express với Windows Authentication. Nếu dùng server/instance khác, sửa host trong URL; giữ URL không có username/password. Chỉ cần thêm `WEB_SESSION_SECRET` ngẫu nhiên dài tối thiểu 32 ký tự. Tên đăng nhập, mật khẩu băm và role website được lưu trong SQL, không lưu trong `.env`. Ví dụ tạo khóa trên PowerShell:
 
 ```powershell
@@ -101,9 +103,13 @@ uvicorn web.app.main:app --reload
 
 Mở `http://127.0.0.1:8000`. Tất cả API nghiệp vụ yêu cầu đăng nhập. Quyền được truy vấn từ các bảng `AppRoles`, `AppPermissions`, `RolePermissions`; `quanly` được thêm/sửa/xóa dữ liệu và tạo đơn hàng; `nhanvien` có quyền xem và tạo đơn hàng nhưng không được thay đổi dữ liệu nghiệp vụ. Backend kiểm tra quyền đã gán trong SQL ở từng yêu cầu.
 
+## Trợ lý AI
+
+Sau khi đăng nhập, mở nút ✦ ở góc dưới để chat. Local AI dùng Ollama và có thể tra cứu sản phẩm, khách hàng, đơn hàng và số liệu Northwind; công cụ chỉ đọc. Cloud AI chỉ chạy ba mẫu phân tích trên dữ liệu tổng hợp và không gửi thông tin chi tiết khách hàng/đơn hàng. Cả hai chế độ cần cấu hình riêng; API được bảo vệ bằng cùng phiên đăng nhập và quyền đọc dữ liệu của website.
+
 ## Thư mục `agent`
 
-`agent/assistant.py` lưu dịch vụ trợ lý Northwind cũ dưới dạng mô-đun độc lập; website hiện tại không import hoặc đăng ký các endpoint AI. Cấu hình AI mẫu và dependency riêng nằm trong `agent/`. Không cần cài Ollama, model AI hay dependency AI để chạy website.
+`agent/assistant.py` chứa prompt, công cụ truy vấn chỉ đọc và tích hợp OpenAI-compatible cho Ollama/Gemini. Cấu hình AI mẫu nằm trong `agent/.env.example`; dependency client AI được cài cùng `requirements.txt`.
 
 ## Kiểm tra
 
