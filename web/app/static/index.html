@@ -8,7 +8,19 @@
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
-    <div id="app-shell" class="app-shell">
+    <main id="auth-screen" class="auth-screen">
+      <form id="login-form" class="auth-card">
+        <span class="brand-mark">N</span>
+        <p class="eyebrow">NORTHWIND · ENTERPRISE OPERATIONS</p>
+        <h1>Đăng nhập hệ thống</h1>
+        <p class="muted">Đăng nhập bằng tài khoản được cấp bởi quản lý.</p>
+        <label>Tên đăng nhập<input name="username" autocomplete="username" required maxlength="100"></label>
+        <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+        <p id="login-error" class="form-error" role="alert"></p>
+        <button class="button primary" type="submit">Đăng nhập</button>
+      </form>
+    </main>
+    <div id="app-shell" class="app-shell" hidden>
       <aside class="sidebar">
         <a class="brand" href="#" data-view="dashboard">
           <span class="brand-mark">N</span><span>Northwind <small>ERP · SUPPLY CHAIN</small></span>
@@ -22,15 +34,14 @@
           <button class="nav-item" data-view="customers"><span>♙</span>Customers · CRM</button>
           <button class="nav-item" data-view="employees"><span>⌘</span>Employees & Territories</button>
           <button class="nav-item" data-view="reports"><span>▥</span>Sales Analytics</button>
-          <button class="nav-item" data-view="assistant"><span>✦</span>AI Assistant <i class="new-tag">AI</i></button>
-          <button class="nav-item" data-view="data"><span>▤</span>Data Explorer</button>
+          <button class="nav-item manager-only" data-view="data"><span>▤</span>Data Explorer</button>
         </nav>
         <div class="sidebar-tools"><button id="theme-toggle" class="theme-toggle"><span>◐</span>Giao diện tối</button></div>
         <div class="sidebar-bottom">
           <div class="user-card">
-            <div class="avatar">NW</div>
-            <div class="user-card-copy"><strong>Northwind Demo</strong><small>Workspace · Sample data</small></div>
-            <button class="icon-button" aria-label="Tùy chọn tài khoản">···</button>
+            <div id="user-avatar" class="avatar">NW</div>
+            <div class="user-card-copy"><strong id="user-name">Northwind</strong><small id="user-role">Tài khoản</small></div>
+            <button id="logout-button" class="icon-button" aria-label="Đăng xuất" title="Đăng xuất">↪</button>
           </div>
         </div>
       </aside>
@@ -41,7 +52,7 @@
           <div class="topbar-right">
             <label class="currency-picker" aria-label="Đơn vị tiền tệ"><select id="currency-select" title="Quy đổi tham khảo từ USD; không phải tỷ giá trực tiếp"><option value="USD">USD $</option><option value="EUR">EUR €</option><option value="VND">VND ₫</option></select></label>
             <div class="notification-wrap"><button id="notification-button" class="icon-button notification-button" aria-label="Thông báo"><span>♧</span><i id="notification-dot"></i></button><div id="notification-popover" class="notification-popover" hidden></div></div>
-            <button class="button secondary header-action" id="quick-add-product">＋ Sản phẩm</button>
+            <button class="button secondary header-action manager-action" id="quick-add-product">＋ Sản phẩm</button>
             <button class="button primary header-action" data-view="orders">＋ Tạo đơn hàng</button>
             <span class="today" id="today"></span><span class="status-dot" title="Kết nối demo"></span>
           </div>
@@ -78,7 +89,7 @@
           <div id="customers-table"></div>
         </section>
         <section id="view-products" class="view">
-          <div class="section-intro"><div><h2>Product catalog & inventory</h2><p class="muted">Quản lý giá, danh mục và khả năng cung ứng; cảnh báo khi tồn kho chạm ngưỡng đặt lại.</p></div><button class="button primary" id="add-product-button">＋ Thêm sản phẩm</button></div>
+          <div class="section-intro"><div><h2>Product catalog & inventory</h2><p class="muted">Quản lý giá, danh mục và khả năng cung ứng; cảnh báo khi tồn kho chạm ngưỡng đặt lại.</p></div><button class="button primary manager-action" id="add-product-button">＋ Thêm sản phẩm</button></div>
           <article class="panel inventory-panel"><div class="inventory-toolbar"><label>Danh mục<select id="category-filter"><option value="">Tất cả danh mục</option></select></label><label>Nhà cung cấp<select id="supplier-filter"><option value="">Tất cả nhà cung cấp</option></select></label><label class="inventory-search">Tìm sản phẩm<input id="product-search" type="search" placeholder="Tên sản phẩm..."></label><button id="clear-product-filters" class="button secondary">Xóa bộ lọc</button></div><div id="products-table"></div></article>
         </section>
         <section id="view-orders" class="view">
@@ -110,24 +121,6 @@
         <section id="view-reports" class="view">
           <div class="section-intro"><div><h2>Báo cáo Northwind</h2><p class="muted">Tổng hợp từ Orders và Order Details; doanh thu theo đơn giá USD sau chiết khấu.</p></div></div>
           <div id="report-content"></div>
-        </section>
-        <section id="view-assistant" class="view">
-          <div class="section-intro"><div><h2>Trợ lý Northwind</h2><p class="muted">Hỏi bằng tiếng Việt về Customers, Products, Orders và doanh thu trong dữ liệu mẫu.</p></div><span class="ai-badge">✦ Chỉ đọc dữ liệu</span></div>
-          <article class="panel chat-panel">
-            <div id="chat-messages" class="chat-messages"><div class="chat-message assistant-message"><span class="chat-avatar">✦</span><p>Xin chào! Hãy hỏi về khách hàng, sản phẩm, đơn hàng Northwind hoặc doanh thu. Đây là dữ liệu mẫu lịch sử; giá và doanh thu dùng USD. Local AI tra cứu chi tiết; Gemini chỉ phân tích số liệu tổng hợp theo mẫu.</p></div></div>
-            <form id="chat-form" class="chat-form">
-              <select id="ai-provider" aria-label="Chọn AI"><option value="local">Local AI · Ollama</option><option value="cloud">Gemini · chỉ số liệu tổng hợp</option></select>
-              <select id="cloud-task" aria-label="Chọn nội dung phân tích" hidden>
-                <option value="sales_overview">Tổng quan bán hàng</option>
-                <option value="yearly_trend">Xu hướng doanh thu theo năm</option>
-                <option value="category_performance">So sánh danh mục sản phẩm</option>
-              </select>
-              <input name="message" placeholder="Ví dụ: Tìm sản phẩm Chai hoặc đơn hàng của Alfreds Futterkiste" maxlength="4000" required autocomplete="off">
-              <button class="button primary" aria-label="Gửi tin nhắn">Gửi <span>↑</span></button>
-            </form>
-            <p id="ai-mode-note" class="chat-disclaimer">Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Gemini nếu Local AI lỗi.</p>
-            <p class="chat-disclaimer">Gemini chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp; không gửi tên, liên hệ, nội dung đơn hàng hoặc lịch sử chat.</p>
-          </article>
         </section>
       </main>
     </div>

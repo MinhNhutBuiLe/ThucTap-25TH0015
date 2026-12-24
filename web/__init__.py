@@ -1,0 +1,1 @@
+"""Northwind website application."""

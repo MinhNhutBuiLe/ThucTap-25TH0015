@@ -1,40 +1,23 @@
-# Northwind ERP & Supply Chain Demo
+# Northwind ERP & Supply Chain
 
-Demo quản trị phân phối và chuỗi cung ứng Northwind dùng Python, FastAPI, SQLAlchemy và Microsoft SQL Server. Dashboard tổng hợp doanh thu, đơn chưa giao, khách hàng có đơn và cảnh báo tồn kho; các phân hệ gồm Products & Inventory, Orders & Logistics, CRM, Employees & Territories và Sales Analytics. Có thể duyệt, thêm, sửa và xóa dữ liệu nghiệp vụ.
-
-Ứng dụng tải thẳng vào demo, không có đăng nhập, tài khoản ứng dụng hay phân quyền vai trò. Tìm kiếm toàn hệ thống, bộ lọc kho, chi tiết đơn/khách hàng, chuyển đổi hiển thị USD/EUR/VND và giao diện tối là các tiện ích phía UI. Quy đổi tiền dùng tỷ giá minh họa cố định; số liệu Northwind gốc vẫn là USD. Dữ liệu là mẫu lịch sử, không dùng cho vận hành thực tế. Chỉ chạy trên máy cục bộ hoặc mạng tin cậy; không đưa demo không xác thực lên Internet.
-
-SQL Server vẫn xác thực kết nối database bằng SQL Login trong `DATABASE_URL`. Tài khoản SQL này không phải tài khoản đăng nhập vào website.
+Website quản lý dữ liệu Northwind được đặt trong `web/`; mã tích hợp AI cũ được tách riêng trong `agent/` và không được website import hay cung cấp API. Website có đăng nhập với hai vai trò `quanly` và `nhanvien`.
 
 ## Yêu cầu
 
-- Windows 10/11, Python 3.10+ và Git.
-- SQL Server Express với instance `SQLEXPRESS`.
-- Microsoft ODBC Driver 18 for SQL Server.
-- SSMS để nạp database và cấu hình SQL Login.
-- Ollama và model `qwen2.5:3b` nếu dùng Local AI.
+- Python 3.10+
+- SQL Server Express với instance `SQLEXPRESS`
+- Microsoft ODBC Driver 18 for SQL Server
 
-## 1. Tạo database demo mới
+## Cài đặt và cấu hình
 
-Mở SSMS, kết nối tới `.\SQLEXPRESS` bằng Windows Authentication, rồi chạy `database/QLBH-northwindDatabase.sql`. Script tạo `QLBH_ThucHanh`, các bảng nghiệp vụ và dữ liệu Northwind mẫu. Chạy trên database mới: script xóa/tạo lại các bảng nghiệp vụ, vì vậy không chạy trên database đang có dữ liệu cần giữ.
+Tạo database mẫu bằng SSMS bằng cách chạy `database/QLBH-northwindDatabase.sql`. Script tạo lại các bảng nghiệp vụ nên chỉ chạy trên database mới hoặc khi có thể xóa dữ liệu hiện có.
 
-Script không tạo bảng `users` hoặc `sessions`; app không còn dùng các bảng đó. Nếu tái sử dụng database cũ và muốn xóa hai bảng đăng nhập cũ:
-
-```sql
-USE [QLBH_ThucHanh];
-DROP TABLE IF EXISTS dbo.sessions;
-DROP TABLE IF EXISTS dbo.users;
-```
-
-## 2. Tạo SQL Login cho ứng dụng
-
-Chạy lệnh sau trong SSMS bằng tài khoản quản trị SQL Server. Đổi mật khẩu mẫu. SQL Server cần bật SQL Server Authentication (Mixed Mode); khởi động lại dịch vụ SQLExpress nếu vừa đổi chế độ.
+Nếu chưa có SQL Login cho website, tạo login và user database bằng SSMS (thay mật khẩu mẫu):
 
 ```sql
 USE [master];
-CREATE LOGIN [qlbh_app] WITH PASSWORD = 'ThayBangMatKhauManh!';
+CREATE LOGIN [qlbh_app] WITH PASSWORD = 'ThayBangMatKhauSQLManh!';
 GO
-
 USE [QLBH_ThucHanh];
 CREATE USER [qlbh_app] FOR LOGIN [qlbh_app];
 GRANT CONNECT TO [qlbh_app];
@@ -42,50 +25,42 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO [qlbh_app];
 GO
 ```
 
-Ứng dụng chỉ đọc và thay đổi dữ liệu trong các bảng đã có, không tự tạo bảng quản trị hay thay đổi schema. Không cần cấp `db_owner`, `CREATE TABLE`, `ALTER` hoặc `REFERENCES` cho login runtime. Nếu login hoặc database user đã tồn tại, không chạy lại các lệnh `CREATE`; kiểm tra login được enable và database user được ánh xạ đúng login.
-
-## 3. Tạo môi trường Python và cấu hình
-
-Trong PowerShell, tại thư mục repo:
+Tạo môi trường và file cấu hình trong thư mục gốc repo:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Nếu PowerShell chặn kích hoạt venv, có thể chạy trực tiếp bằng `.\.venv\Scripts\python.exe` và `.\.venv\Scripts\uvicorn.exe`.
-
-Sửa `DATABASE_URL` trong `.env` với máy chủ, login và mật khẩu SQL Server:
-
-```text
-DATABASE_URL=mssql+pyodbc://qlbh_app:<mat-khau-url-encode>@localhost/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
-```
-
-Với SQLExpress trên máy hiện tại, dùng `localhost\SQLEXPRESS` thay cho `localhost`:
-
-```text
-DATABASE_URL=mssql+pyodbc://qlbh_app:<mat-khau-url-encode>@localhost\SQLEXPRESS/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
-```
-
-Giữ dấu `\` nguyên dạng, không đổi thành `%5C`. Nếu mật khẩu có ký tự đặc biệt như `@`, `:`, `/`, `?`, `#`, `%`, hãy URL-encode mật khẩu. Không chia sẻ hoặc commit `.env`; file này được gitignore.
-
-## 4. Khởi chạy
-
-Đảm bảo dịch vụ SQL Server (SQLEXPRESS) đang chạy. Nếu dùng Ollama, chạy `ollama pull qwen2.5:3b` một lần và bật Ollama.
+Sửa `.env` với địa chỉ SQL Server, mật khẩu mạnh cho từng vai trò và một khóa phiên ngẫu nhiên dài tối thiểu 32 ký tự. Ví dụ tạo khóa trên PowerShell:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Mở `http://127.0.0.1:8000`. Trang demo tải trực tiếp; không cần tạo tài khoản. Nếu kết nối SQL lỗi, xem traceback ở cửa sổ Uvicorn và kiểm tra server/instance, Mixed Mode, SQL Login, tên database và ODBC Driver 18.
+`WEB_MANAGER_USERNAME` mặc định là `quanly`; `WEB_STAFF_USERNAME` mặc định là `nhanvien`. Mỗi mật khẩu website phải có ít nhất 12 ký tự. Không dùng chung mật khẩu SQL Server và website, không commit `.env`. Với truy cập qua HTTPS, đặt `WEB_COOKIE_SECURE=true`; khi phát triển trên localhost HTTP, để `false`.
 
-## AI tùy chọn
+Ví dụ `DATABASE_URL` với SQLExpress:
 
-Local AI mặc định dùng Ollama tại `http://127.0.0.1:11434/v1` với model `qwen2.5:3b`. Trợ lý được hướng dẫn về schema Northwind: `Customers`, `Products`, `Categories`, `Orders` và `Order Details`; tiền tệ là USD, và dữ liệu đơn hàng phần lớn là lịch sử. Có thể hỏi theo ví dụ “Tìm sản phẩm Chai”, “Tìm sản phẩm trong danh mục Beverages”, “Tìm đơn hàng của Alfreds Futterkiste” hoặc “Tóm tắt doanh thu”. Gemini chưa bật vì `AI_CLOUD_API_KEY` được để trống trong `.env.example`. Khi chủ động cấu hình Gemini, app chỉ gửi các yêu cầu phân tích mẫu và số liệu tổng hợp.
+```text
+mssql+pyodbc://qlbh_app:<mat-khau-url-encode>@localhost\SQLEXPRESS/QLBH_ThucHanh?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+```
+
+SQL Login chỉ dùng để kết nối database, không phải tài khoản đăng nhập website. Ứng dụng không tự tạo hoặc thay đổi schema Northwind; login SQL runtime chỉ cần quyền `SELECT`, `INSERT`, `UPDATE`, `DELETE` trên schema `dbo`.
+
+## Chạy website
+
+```powershell
+uvicorn web.app.main:app --reload
+```
+
+Mở `http://127.0.0.1:8000`. Tất cả API nghiệp vụ yêu cầu đăng nhập. `quanly` được thêm/sửa/xóa dữ liệu và tạo đơn hàng; `nhanvien` có quyền xem và tạo đơn hàng nhưng không được tạo, sửa hoặc xóa dữ liệu nghiệp vụ. Backend kiểm tra quyền cho từng yêu cầu, không chỉ ẩn nút trên giao diện.
+
+## Thư mục `agent`
+
+`agent/assistant.py` lưu dịch vụ trợ lý Northwind cũ dưới dạng mô-đun độc lập; website hiện tại không import hoặc đăng ký các endpoint AI. Cấu hình AI mẫu và dependency riêng nằm trong `agent/`. Không cần cài Ollama, model AI hay dependency AI để chạy website.
 
 ## Kiểm tra
 
@@ -93,4 +68,4 @@ Local AI mặc định dùng Ollama tại `http://127.0.0.1:11434/v1` với mode
 python -m pytest
 ```
 
-Tests dùng SQLite tạm để kiểm tra logic ứng dụng; chạy demo thực tế cần SQL Server Express và ODBC Driver 18.
+Các bài kiểm tra dùng SQLite tạm cho dữ liệu nghiệp vụ; chạy website thật cần SQL Server và ODBC Driver.

@@ -29,16 +29,17 @@ const columnNames = {
 const pageTitles = {
   dashboard: "Dashboard", orders: "Orders & Logistics", customers: "Customers · CRM",
   products: "Products & Inventory", employees: "Employees & Territories",
-  data: "Data Explorer", reports: "Sales Analytics", assistant: "AI Assistant",
+  data: "Data Explorer", reports: "Sales Analytics",
 };
 const currencyRates = { USD: 1, EUR: 0.92, VND: 25400 };
 let displayCurrency = "USD";
+let currentUser = null;
+let canManage = false;
 let productsCache = [];
 let dashboardCache = null;
 let tableMetadata = [];
 let selectedTable = null;
 let editingRecord = null;
-let chatHistory = [];
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -54,20 +55,39 @@ async function api(path, options = {}) {
   const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers };
   const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401 && path !== "/api/login") {
+    showLogin();
+  }
   if (!response.ok) throw new Error(body.detail || `Lỗi ${response.status}`);
   return body;
 }
 
+function showLogin() {
+  currentUser = null;
+  canManage = false;
+  $("#app-shell").hidden = true;
+  $("#auth-screen").hidden = false;
+  $("#login-form").reset();
+  $("#login-error").textContent = "";
+}
+
+function showApplication(user) {
+  currentUser = user;
+  canManage = user.role === "quanly";
+  $("#auth-screen").hidden = true;
+  $("#app-shell").hidden = false;
+  $("#user-name").textContent = user.username;
+  $("#user-role").textContent = canManage ? "Quản lý" : "Nhân viên";
+  $("#user-avatar").textContent = canManage ? "QL" : "NV";
+  $$(".manager-only").forEach((item) => { item.hidden = !canManage; });
+  $$(".manager-action").forEach((item) => { item.hidden = !canManage; });
+}
+
 async function enterDemo() {
-  const config = await api("/api/assistant-config");
   $("#today").textContent = new Intl.DateTimeFormat("vi-VN", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   }).format(new Date());
   tableMetadata = await api("/api/tables");
-  if (config.default_provider === "cloud" && config.cloud_enabled) {
-    $("#ai-provider").value = "cloud";
-  }
-  updateAiMode();
   await loadDashboard();
   await showCustomerTable();
   await loadProducts();
@@ -79,6 +99,7 @@ async function enterDemo() {
 }
 
 async function showView(name) {
+  if (name === "data" && !canManage) return;
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `view-${name}`));
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
   $("#page-title").textContent = pageTitles[name] || "Northwind";
@@ -217,10 +238,10 @@ function renderProducts() {
       <td><span class="stock-cell ${low ? "stock-low" : ""}">${escapeHtml(row.UnitsInStock ?? 0)} ${low ? '<i class="warning-badge">Sắp hết</i>' : ""}</span></td>
       <td>${escapeHtml(row.UnitsOnOrder ?? 0)}</td><td>${escapeHtml(row.ReorderLevel ?? 0)}</td>
       <td><span class="status-badge ${discontinued ? "status-muted" : "status-green"}">${discontinued ? "Ngừng kinh doanh" : "Đang bán"}</span></td>
-      <td><button class="table-action" data-product-edit="${escapeHtml(row.ProductID)}">Cập nhật</button></td>
+      ${canManage ? `<td><button class="table-action" data-product-edit="${escapeHtml(row.ProductID)}">Cập nhật</button></td>` : ""}
     </tr>`;
   });
-  $("#products-table").innerHTML = `<div class="table-wrap"><table class="erp-table product-table"><thead><tr><th>Sản phẩm / Nhà cung cấp</th><th>Danh mục</th><th>Đơn giá</th><th>Tồn kho</th><th>Đang đặt</th><th>Ngưỡng</th><th>Trạng thái</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table>${rows.length ? "" : '<div class="empty-state">Không có sản phẩm phù hợp.</div>'}</div><div class="table-footer"><span>${filtered.length} / ${productsCache.length} sản phẩm</span><span>Giá gốc Northwind: USD</span></div>`;
+  $("#products-table").innerHTML = `<div class="table-wrap"><table class="erp-table product-table"><thead><tr><th>Sản phẩm / Nhà cung cấp</th><th>Danh mục</th><th>Đơn giá</th><th>Tồn kho</th><th>Đang đặt</th><th>Ngưỡng</th><th>Trạng thái</th>${canManage ? "<th></th>" : ""}</tr></thead><tbody>${rows.join("")}</tbody></table>${rows.length ? "" : '<div class="empty-state">Không có sản phẩm phù hợp.</div>'}</div><div class="table-footer"><span>${filtered.length} / ${productsCache.length} sản phẩm</span><span>Giá gốc Northwind: USD</span></div>`;
 }
 
 let ordersCache = [];
@@ -413,21 +434,34 @@ async function loadReports() {
     </div>`;
 }
 
-function addChatMessage(role, text) {
-  const item = document.createElement("div");
-  item.className = `chat-message ${role === "user" ? "user-message" : "assistant-message"}`;
-  if (role === "assistant") {
-    const avatar = document.createElement("span");
-    avatar.className = "chat-avatar";
-    avatar.textContent = "✦";
-    item.append(avatar);
+$("#login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  $("#login-error").textContent = "";
+  try {
+    const user = await api("/api/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: form.get("username"),
+        password: form.get("password"),
+      }),
+    });
+    showApplication(user);
+    await enterDemo();
+  } catch (error) {
+    $("#login-error").textContent = error.message;
   }
-  const content = document.createElement("p");
-  content.textContent = text;
-  item.append(content);
-  $("#chat-messages").append(item);
-  $("#chat-messages").scrollTop = $("#chat-messages").scrollHeight;
-}
+});
+
+$("#logout-button").addEventListener("click", async () => {
+  try {
+    await api("/api/logout", { method: "POST" });
+    showLogin();
+  } catch (error) {
+    $("#app-error").hidden = false;
+    $("#app-error").textContent = `Không thể đăng xuất: ${error.message}`;
+  }
+});
 
 $("#main-nav").addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
@@ -534,52 +568,6 @@ $("#add-order-item").addEventListener("click", () => {
   addOrderItem(products);
 });
 
-$("#chat-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const input = event.currentTarget.elements.message;
-  const provider = $("#ai-provider").value;
-  const message = provider === "local"
-    ? input.value.trim()
-    : $("#cloud-task").selectedOptions[0].textContent;
-  if (provider === "local" && !message) return;
-  if (provider === "cloud" && !window.confirm(
-    "Gemini chỉ nhận yêu cầu phân tích mẫu và số liệu tổng hợp, không nhận lịch sử chat hay dữ liệu khách hàng/đơn hàng chi tiết. Tiếp tục?",
-  )) return;
-  const history = provider === "local" ? chatHistory.slice(-8) : [];
-  addChatMessage("user", message);
-  if (provider === "local") chatHistory.push({ role: "user", content: message });
-  if (provider === "local") input.value = "";
-  const submit = $("button", event.currentTarget);
-  submit.disabled = true;
-  try {
-    const result = await api("/api/assistant", {
-      method: "POST",
-      body: JSON.stringify(provider === "local"
-        ? { provider, message, history }
-        : { provider, task: $("#cloud-task").value }),
-    });
-    addChatMessage("assistant", result.reply);
-    if (provider === "local") {
-      chatHistory.push({ role: "assistant", content: result.reply });
-      chatHistory = chatHistory.slice(-10);
-    }
-  } catch (error) {
-    addChatMessage("assistant", error.message);
-  } finally { submit.disabled = false; }
-});
-
-function updateAiMode() {
-  const cloud = $("#ai-provider").value === "cloud";
-  const input = $("#chat-form").elements.message;
-  $("#cloud-task").hidden = !cloud;
-  input.hidden = cloud;
-  input.required = !cloud;
-  $("#ai-mode-note").textContent = cloud
-    ? "Gemini chỉ phân tích mẫu tổng hợp đã ẩn danh; câu hỏi tự do và lịch sử chat không được gửi."
-    : "Local AI xử lý câu hỏi và truy vấn dữ liệu trong môi trường của bạn. Không tự chuyển sang Gemini nếu Local AI lỗi.";
-}
-$("#ai-provider").addEventListener("change", updateAiMode);
-
 for (const selector of ["#category-filter", "#supplier-filter", "#product-search"]) {
   $(selector).addEventListener(selector === "#product-search" ? "input" : "change", renderProducts);
 }
@@ -675,8 +663,14 @@ document.addEventListener("keydown", (event) => {
 
 async function initialize() {
   try {
+    const user = await api("/api/me");
+    showApplication(user);
     await enterDemo();
   } catch (error) {
+    if (!currentUser) {
+      showLogin();
+      return;
+    }
     $("#app-error").hidden = false;
     $("#app-error").textContent = `Không tải được dữ liệu demo: ${error.message}`;
   }

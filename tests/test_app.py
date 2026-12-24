@@ -8,10 +8,15 @@ from fastapi.testclient import TestClient
 
 TEST_DIRECTORY = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEST_DIRECTORY.name) / 'test.sqlite3'}"
+os.environ["WEB_MANAGER_USERNAME"] = "quanly"
+os.environ["WEB_MANAGER_PASSWORD"] = "manager-test-password"
+os.environ["WEB_STAFF_USERNAME"] = "nhanvien"
+os.environ["WEB_STAFF_PASSWORD"] = "staff-test-password"
+os.environ["WEB_SESSION_SECRET"] = "test-session-secret-with-more-than-32-characters"
 
-import app.main as main_module  # noqa: E402
+import web.app.main as main_module  # noqa: E402
 
-from app.main import ENGINE, FOREIGN_KEYS, PRIMARY_KEYS, TABLE_COLUMNS, app, quote_identifier  # noqa: E402
+from web.app.main import ENGINE, FOREIGN_KEYS, PRIMARY_KEYS, TABLE_COLUMNS, app, quote_identifier  # noqa: E402
 
 
 def create_test_schema():
@@ -65,33 +70,70 @@ def client():
     create_test_schema()
     test_client = TestClient(app)
     test_client.__enter__()
+    login_response = test_client.post(
+        "/api/login",
+        json={"username": "quanly", "password": "manager-test-password"},
+    )
+    assert login_response.status_code == 200
     yield test_client
     test_client.__exit__(None, None, None)
     TEST_DIRECTORY.cleanup()
 
 
-def test_demo_and_data_apis_work_without_login(client):
+def test_login_is_required_and_ai_is_not_exposed(client):
     page = client.get("/")
     assert page.status_code == 200
     assert 'id="app-shell" class="app-shell"' in page.text
-    assert 'id="auth-screen"' not in page.text
+    assert 'id="auth-screen"' in page.text
+    assert "AI Assistant" not in page.text
+    assert "assistant-config" not in page.text
+    assert client.get("/api/assistant-config").status_code == 404
+    assert client.post("/api/assistant", json={}).status_code == 404
+
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/tables/Products").status_code == 401
+    assert anonymous.get("/api/me").status_code == 401
+    assert anonymous.post(
+        "/api/login",
+        json={"username": "quanly", "password": "invalid-password"},
+    ).status_code == 401
+
     assert client.get("/api/tables/Products").json()["total"] == 1
     assert client.get("/api/tables/Orders").json()["total"] == 1
     assert client.get("/api/reports").status_code == 200
-    assert client.get("/api/assistant-config").status_code == 200
 
     with ENGINE.connect() as connection:
         tables = set(main_module.inspect(connection).get_table_names())
     assert "users" not in tables
-    assert "sessions" not in tables
 
 
-def test_login_and_account_routes_are_removed(client):
-    assert client.post("/api/login", json={}).status_code == 404
-    assert client.post("/api/setup", json={}).status_code == 404
-    assert client.post("/api/logout").status_code == 404
-    assert client.get("/api/me").status_code == 404
-    assert client.get("/api/accounts").status_code == 404
+def test_manager_and_staff_permissions_are_enforced_by_api(client):
+    staff = TestClient(app)
+    login_response = staff.post(
+        "/api/login",
+        json={"username": "nhanvien", "password": "staff-test-password"},
+    )
+    assert login_response.status_code == 200
+    cookie = login_response.headers["set-cookie"].lower()
+    assert "httponly" in cookie
+    assert "samesite=strict" in cookie
+    assert login_response.json()["role"] == "nhanvien"
+    assert staff.get("/api/me").json()["role"] == "nhanvien"
+    assert staff.get("/api/tables/Products").status_code == 200
+
+    write = {
+        "values": {"CustomerID": "STAFF", "CompanyName": "Nhân viên không được tạo"},
+    }
+    assert staff.post("/api/tables/Customers", json=write).status_code == 403
+    assert staff.post(
+        "/api/orders",
+        json={"customer_id": "VINET", "items": [{"product_id": "1", "quantity": 1}]},
+    ).status_code == 201
+    assert client.post("/api/tables/Customers", json=write).status_code == 201
+
+    logout_response = staff.post("/api/logout")
+    assert logout_response.status_code == 200
+    assert staff.get("/api/me").status_code == 401
 
 
 def test_binary_image_columns_are_excluded_from_table_responses(client):
@@ -144,7 +186,7 @@ def test_tables_without_primary_keys_are_not_updated_or_deleted(client):
     assert delete.status_code == 409
 
 
-def test_all_business_tables_can_be_read_and_written_without_login(client):
+def test_manager_can_read_and_write_business_tables(client):
     tables = client.get("/api/tables").json()
     assert {item["name"] for item in tables} == set(TABLE_COLUMNS)
     created = client.post(
@@ -168,7 +210,7 @@ def test_all_business_tables_can_be_read_and_written_without_login(client):
     assert deleted.status_code == 200
 
 
-def test_new_orders_do_not_require_an_employee_login(client):
+def test_staff_can_create_orders_without_an_employee_id(client):
     response = client.post(
         "/api/orders",
         json={"customer_id": "VINET", "items": [{"product_id": "1", "quantity": 2}]},
@@ -182,7 +224,7 @@ def test_new_orders_do_not_require_an_employee_login(client):
         ).scalar_one()
     assert employee_id is None
     products = client.get("/api/tables/Products?q=Chai").json()["rows"]
-    assert int(products[0]["UnitsInStock"]) == 37
+    assert int(products[0]["UnitsInStock"]) == 36
 
 
 def test_reports_include_all_orders_and_respect_relationships(client):
@@ -221,117 +263,3 @@ def test_erp_dashboard_and_drilldown_apis_use_northwind_relationships(client):
     assert customer.json()["order_count"] >= 1
     assert customer.json()["lifetime_value"] >= 18
     assert client.get("/api/erp/territories").status_code == 200
-
-
-def test_assistant_reports_missing_gemini_configuration(client, monkeypatch):
-    monkeypatch.setenv("AI_CLOUD_API_KEY", "")
-    monkeypatch.setenv("AI_CLOUD_MODEL", "gemini-2.5-flash")
-    response = client.post(
-        "/api/assistant",
-        json={"provider": "cloud", "task": "sales_overview"},
-    )
-    assert response.status_code == 503
-    assert "AI_CLOUD_API_KEY" in response.json()["detail"]
-
-
-def test_cloud_client_defaults_to_google_gemini_endpoint(monkeypatch):
-    monkeypatch.setenv("AI_CLOUD_API_KEY", "test-key")
-    monkeypatch.setenv("AI_CLOUD_MODEL", "gemini-2.5-flash")
-    monkeypatch.delenv("AI_CLOUD_BASE_URL", raising=False)
-
-    client, model = main_module.build_ai_client("cloud")
-
-    assert str(client.base_url) == "https://generativelanguage.googleapis.com/v1beta/openai/"
-    assert model == "gemini-2.5-flash"
-
-
-def test_local_ai_does_not_fall_back_to_cloud(client, monkeypatch):
-    monkeypatch.delenv("AI_LOCAL_MODEL", raising=False)
-    monkeypatch.setenv("AI_CLOUD_API_KEY", "configured-cloud-key")
-    monkeypatch.setenv("AI_CLOUD_MODEL", "configured-cloud-model")
-    response = client.post(
-        "/api/assistant",
-        json={"provider": "local", "message": "Tra cứu sản phẩm Chai"},
-    )
-    assert response.status_code == 503
-    assert "AI_LOCAL_MODEL" in response.json()["detail"]
-
-
-def test_assistant_searches_products_by_northwind_category_and_orders_by_customer(client):
-    products = main_module.execute_assistant_tool("search_products", {"query": "Đồ uống"})
-    assert products["products"][0]["ProductName"] == "Chai"
-    assert products["products"][0]["CategoryName"] == "Đồ uống"
-
-    orders = main_module.execute_assistant_tool("search_orders", {"query": "Vins et alcools"})
-    order = next(row for row in orders["orders"] if row["OrderID"] == "10248")
-    assert order["total"] == 18
-
-
-def test_local_assistant_prompt_matches_northwind_schema(client, monkeypatch):
-    captured = {}
-
-    class FakeCompletions:
-        def create(self, **kwargs):
-            captured.update(kwargs)
-            return SimpleNamespace(
-                choices=[
-                    SimpleNamespace(
-                        message=SimpleNamespace(content="Có một đơn hàng.", tool_calls=None)
-                    )
-                ]
-            )
-
-    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    monkeypatch.setattr("app.main.build_ai_client", lambda _: (fake_client, "test-model"))
-    response = client.post(
-        "/api/assistant",
-        json={"provider": "local", "message": "Có đơn nào của Vins et alcools không?"},
-    )
-
-    assert response.status_code == 200
-    system_prompt = captured["messages"][0]["content"]
-    assert "Northwind" in system_prompt
-    assert all(name in system_prompt for name in ("Customers", "Products", "Orders", "Order Details"))
-    assert "USD" in system_prompt
-    assert "dữ liệu mẫu" in system_prompt
-    assert {tool["function"]["name"] for tool in captured["tools"]} == {
-        "search_products",
-        "search_customers",
-        "search_orders",
-        "get_sales_summary",
-    }
-
-
-def test_cloud_ai_receives_only_fixed_task_and_aggregate_data(client, monkeypatch):
-    captured = {}
-
-    class FakeCompletions:
-        def create(self, **kwargs):
-            captured.update(kwargs)
-            return SimpleNamespace(
-                choices=[
-                    SimpleNamespace(
-                        message=SimpleNamespace(content="Phân tích tổng hợp.", tool_calls=None)
-                    )
-                ]
-            )
-
-    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    monkeypatch.setenv("AI_CLOUD_API_KEY", "test-key")
-    monkeypatch.setenv("AI_CLOUD_MODEL", "test-model")
-    monkeypatch.setattr("app.main.build_ai_client", lambda _: (fake_client, "test-model"))
-    response = client.post(
-        "/api/assistant",
-        json={
-            "provider": "cloud",
-            "task": "sales_overview",
-            "message": "Không được gửi tên khách hàng: VINET",
-            "history": [{"role": "user", "content": "Thông tin cá nhân nhạy cảm"}],
-        },
-    )
-    assert response.status_code == 200
-    serialized_prompt = str(captured["messages"])
-    assert "VINET" not in serialized_prompt
-    assert "Thông tin cá nhân nhạy cảm" not in serialized_prompt
-    assert "Tóm tắt tình hình bán hàng" in serialized_prompt
-    assert "tools" not in captured
