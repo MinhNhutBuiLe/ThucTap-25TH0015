@@ -20,7 +20,7 @@ Các thiết lập chính:
 | `AI_LOCAL_MODEL` | Tên model đã cài trong Ollama |
 | `AI_CLOUD_BASE_URL` | API OpenAI-compatible của Gemini |
 | `AI_CLOUD_API_KEY` | API key Gemini; giữ bí mật |
-| `AI_CLOUD_MODEL` | Tên model Gemini |
+| `AI_CLOUD_MODEL` | Tên model Gemini; mẫu hiện tại dùng `gemini-3.5-flash-lite` |
 
 Cài thư viện từ thư mục gốc:
 
