@@ -58,8 +58,6 @@ PRINT N'Kiểm tra và cấp quyền hoàn tất!';
 GO
 ```
 
-Lỗi SQL Server **15063** có nghĩa login đã có user trong database dưới tên khác. Vì vậy, chỉ kiểm tra `DATABASE_PRINCIPAL_ID(@login)` rồi `CREATE USER ... FOR LOGIN` vẫn có thể gây lỗi; lỗi này không chứng minh rằng `GRANT` cho `dbo` là nguyên nhân. Đoạn script trên xử lý trường hợp ánh xạ khác tên bằng SID, đồng thời bỏ qua việc cấp quyền nếu principal là `dbo`.
-
 Không cần tạo SQL Login hoặc đưa username/password SQL Server vào `.env`. Nếu ứng dụng chạy dưới tài khoản Windows khác (ví dụ Windows Service), kết nối và cấp quyền cho đúng tài khoản dịch vụ đó.
 
 Tạo môi trường và file cấu hình trong thư mục gốc repo:
