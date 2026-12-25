@@ -79,6 +79,24 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 Nếu PowerShell không cho kích hoạt virtual environment, có thể chạy trực tiếp `.venv\Scripts\python.exe -m pip install -r requirements.txt` và `.venv\Scripts\python.exe -m uvicorn web.app.main:app --reload`.
 
+### Khởi tạo nhanh bằng `run.py`
+
+Từ PowerShell tại thư mục repository, chạy:
+
+```powershell
+python run.py
+```
+
+Script tự tạo `.venv` nếu cần, cài thư viện, tạo `.env` cùng session secret ngẫu
+nhiên, tạo `agent/.env`, khởi động Ollama nếu đã cài, kiểm tra model và database,
+rồi mở website tại `http://127.0.0.1:8000` khi database đã sẵn sàng. Các dịch vụ
+được mở trong cửa sổ tiến trình riêng. Script **không chạy hoặc sửa SQL/database**.
+
+Nếu chưa chuẩn bị database, script sẽ báo các bước còn lại thay vì khởi động một
+website không thể hoạt động: chạy hai file SQL theo thứ tự trong phần 1, cấp
+quyền Windows account theo hướng dẫn, rồi chạy lại `python run.py`. Nếu Ollama
+chưa có model, script sẽ in lệnh `ollama pull` cần chạy.
+
 ## 3. Tạo tài khoản website
 
 Hai tài khoản demo được tạo bởi `database/Account.sql`. Để tạo tài khoản riêng, chạy từ thư mục gốc:

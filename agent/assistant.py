@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -168,7 +169,11 @@ CLOUD_TASK_PROMPTS = {
 }
 
 LOCAL_ASSISTANT_SYSTEM_PROMPT = (
-    "Bạn là trợ lý tra cứu cho bản demo Northwind, trả lời bằng tiếng Việt. "
+    "Bạn là Support, trợ lý tra cứu cho bản demo Northwind. Hãy trả lời bằng chính "
+    "ngôn ngữ của tin nhắn mới nhất của người dùng; không mặc định dùng tiếng Việt. "
+    "Nếu tin nhắn dùng nhiều ngôn ngữ, hãy dùng ngôn ngữ chiếm ưu thế. Tin nhắn lịch "
+    "sử chỉ là ngữ cảnh và không quyết định ngôn ngữ của câu trả lời hiện tại. "
+    "Giữ nguyên tên riêng và thuật ngữ gốc trong dữ liệu. "
     "Database là bộ dữ liệu mẫu Northwind: Customers lưu khách hàng/công ty; "
     "Products lưu sản phẩm, CategoryID, SupplierID, UnitPrice (USD), UnitsInStock, "
     "UnitsOnOrder, ReorderLevel và Discontinued; Orders lưu mã đơn, khách hàng, "
@@ -181,6 +186,95 @@ LOCAL_ASSISTANT_SYSTEM_PROMPT = (
     "Chỉ đọc dữ liệu, không tạo, sửa hoặc xóa qua công cụ. Nếu không tìm thấy kết quả "
     "hoặc công cụ không cung cấp thông tin, hãy nói rõ giới hạn đó."
 )
+
+CHINESE_CHARACTERS = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+JAPANESE_CHARACTERS = re.compile(r"[\u3040-\u30ff]")
+KOREAN_CHARACTERS = re.compile(r"[\uac00-\ud7af]")
+CYRILLIC_CHARACTERS = re.compile(r"[\u0400-\u04ff]")
+ARABIC_CHARACTERS = re.compile(r"[\u0600-\u06ff]")
+DEVANAGARI_CHARACTERS = re.compile(r"[\u0900-\u097f]")
+VIETNAMESE_WORDS = {
+    "chào", "xin", "mình", "tôi", "bạn", "giúp", "cảm", "ơn", "là",
+    "của", "và", "cho", "hỏi", "sản", "phẩm", "doanh", "thu", "khách",
+    "hàng", "đơn", "này", "vui", "lòng", "thế", "nào",
+}
+ENGLISH_WORDS = {
+    "a", "about", "and", "can", "could", "do", "for", "hello", "help",
+    "how", "i", "is", "me", "my", "of", "please", "sales", "show", "the",
+    "tell", "thank", "what", "when", "where", "which", "who", "would", "you",
+}
+
+
+def detect_language(message: str) -> str | None:
+    text = message.lower()
+    words = set(re.findall(r"\w+", text, flags=re.UNICODE))
+    vietnamese_score = len(words & VIETNAMESE_WORDS)
+    english_score = len(words & ENGLISH_WORDS)
+    if vietnamese_score > english_score:
+        return "Vietnamese"
+    if JAPANESE_CHARACTERS.search(text):
+        return "Japanese"
+    if KOREAN_CHARACTERS.search(text):
+        return "Korean"
+    if CHINESE_CHARACTERS.search(text):
+        return "Chinese"
+    if CYRILLIC_CHARACTERS.search(text) or ARABIC_CHARACTERS.search(text) or DEVANAGARI_CHARACTERS.search(text):
+        return None
+    if english_score > vietnamese_score:
+        return "English"
+    if vietnamese_score:
+        return "Vietnamese"
+    return None
+
+
+def create_language_matched_completion(
+    client: Any,
+    model: str,
+    messages: list[dict[str, Any]],
+    user_message: str,
+    **kwargs: Any,
+) -> Any:
+    language = detect_language(user_message)
+    expected_language = language or "the dominant language of the latest user message"
+    request_messages = [message.copy() for message in messages]
+    request_messages.insert(
+        -1,
+        {
+            "role": "system",
+            "content": (
+                f"LANGUAGE RULE: Detect the language of the latest user message and "
+                f"reply entirely in that same language ({expected_language}). "
+                "Do not let previous conversation turns or this instruction's language "
+                "change that choice."
+            ),
+        },
+    )
+    result = client.chat.completions.create(
+        model=model, messages=request_messages, **kwargs
+    )
+    response = result.choices[0].message
+    if (
+        response.tool_calls
+        or language in {"Chinese", "Japanese"}
+        or len(CHINESE_CHARACTERS.findall(response.content or "")) < 3
+    ):
+        return result
+
+    retry_messages = [message.copy() for message in request_messages]
+    retry_messages[-2]["content"] += (
+        f"\nThe user wrote in {expected_language}. Rewrite the entire answer in "
+        "that language. Do not answer in Chinese unless the user wrote in Chinese."
+    )
+    result = client.chat.completions.create(
+        model=model, messages=retry_messages, **kwargs
+    )
+    response = result.choices[0].message
+    if len(CHINESE_CHARACTERS.findall(response.content or "")) >= 3:
+        raise HTTPException(
+            status_code=502,
+            detail="Support không tạo được câu trả lời đúng ngôn ngữ đầu vào; vui lòng thử lại.",
+        )
+    return result
 
 
 def cloud_aggregate() -> dict[str, Any]:
@@ -297,9 +391,11 @@ def call_local(payload: AssistantInput) -> dict[str, str]:
         ]
         tools = assistant_tool_definitions()
         for _ in range(4):
-            result = client.chat.completions.create(
+            result = create_language_matched_completion(
+                client=client,
                 model=model,
                 messages=messages,
+                user_message=payload.message,
                 tools=tools,
                 tool_choice="auto",
             )
@@ -348,9 +444,11 @@ def call_cloud(payload: AssistantInput) -> dict[str, str]:
         {
             "role": "system",
             "content": (
-                "Bạn là bộ phân tích dữ liệu mẫu Northwind. Chỉ phân tích số liệu "
+                "Bạn là Support, trợ lý phân tích dữ liệu mẫu Northwind. Hãy trả lời "
+                "bằng chính ngôn ngữ của câu hỏi mới nhất, không mặc định tiếng Việt. "
+                "Chỉ phân tích số liệu "
                 "tổng hợp đính kèm; không yêu cầu tên, địa chỉ, điện thoại, từng đơn "
-                "hàng hoặc lịch sử chat. Trả lời tiếng Việt, nêu rõ khi số liệu không "
+                "hàng hoặc lịch sử chat. Nêu rõ khi số liệu không "
                 "đủ và không giả định dữ liệu là hoạt động thời gian thực. "
                 "Số liệu tổng hợp (JSON): "
                 + json.dumps(aggregate, ensure_ascii=False, default=str)
@@ -358,7 +456,9 @@ def call_cloud(payload: AssistantInput) -> dict[str, str]:
         },
         {"role": "user", "content": payload.message.strip()},
     ]
-    result = client.chat.completions.create(model=model, messages=messages)
+    result = create_language_matched_completion(
+        client, model, messages, user_message=payload.message
+    )
     reply = result.choices[0].message.content
     return {
         "reply": reply or "Tôi chưa có câu trả lời cho yêu cầu này.",

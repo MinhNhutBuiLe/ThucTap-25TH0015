@@ -713,6 +713,14 @@ $("#assistant-close").addEventListener("click", () => {
   $("#assistant-launcher").focus();
 });
 $("#assistant-clear").addEventListener("click", resetAssistant);
+$("#assistant-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    if (!supportBusy && $("#assistant-input").value.trim()) {
+      $("#assistant-form").requestSubmit();
+    }
+  }
+});
 $("#assistant-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = $("#assistant-input");

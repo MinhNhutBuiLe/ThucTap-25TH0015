@@ -264,6 +264,56 @@ def test_support_rejects_browser_provider_selection():
         )
 
 
+def test_support_detects_input_language_and_corrects_chinese_mixed_into_vietnamese():
+    completions = [
+        SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="Chào bạn!当然，我可以帮助您。", tool_calls=None))]
+        ),
+        SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="Chào bạn! Tôi có thể hỗ trợ.", tool_calls=None))]
+        ),
+    ]
+    requests = []
+
+    def create(**kwargs):
+        requests.append(kwargs)
+        return completions.pop(0)
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    assert assistant_module.detect_language("Chào bạn, giúp tôi tìm sản phẩm.") == "Vietnamese"
+    assert assistant_module.detect_language("Hello, can you help me?") == "English"
+    assert assistant_module.detect_language("你好，请帮我查询产品。") == "Chinese"
+
+    result = assistant_module.create_language_matched_completion(
+        client,
+        "test-model",
+        [{"role": "system", "content": "Bạn là Support."}, {"role": "user", "content": "Chào bạn"}],
+        user_message="Chào bạn",
+    )
+    assert result.choices[0].message.content == "Chào bạn! Tôi có thể hỗ trợ."
+    assert len(requests) == 2
+    assert "Vietnamese" in requests[1]["messages"][-2]["content"]
+
+    completions.extend(
+        [
+            SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content="当然，我可以帮助您。", tool_calls=None))]
+            ),
+            SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content="当然，我可以帮助您。", tool_calls=None))]
+            ),
+        ]
+    )
+    with pytest.raises(assistant_module.HTTPException) as error:
+        assistant_module.create_language_matched_completion(
+            client,
+            "test-model",
+            [{"role": "system", "content": "Bạn là Support."}, {"role": "user", "content": "Chào bạn"}],
+            user_message="Chào bạn",
+        )
+    assert error.value.status_code == 502
+
+
 def test_account_permissions_and_active_status_are_checked_from_database():
     staff = TestClient(app)
     assert staff.post(

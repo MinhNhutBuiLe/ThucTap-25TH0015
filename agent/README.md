@@ -46,9 +46,10 @@ uvicorn web.app.main:app --reload
 1. Trình duyệt gửi yêu cầu qua API của website; không gọi trực tiếp database hoặc provider và không nhận API key.
 2. Endpoint chat yêu cầu đăng nhập và quyền `data.read`.
 3. Support điều phối server-side: tra cứu/khách hàng/đơn hàng ưu tiên Local; yêu cầu phân tích doanh thu có thể định tuyến Cloud khi được bật.
-3. Local AI gửi hội thoại tới Ollama và có thể gọi các công cụ tìm sản phẩm, khách hàng, đơn hàng hoặc tổng hợp doanh thu. Truy vấn có tham số và giới hạn kết quả.
-4. Cloud AI chỉ nhận câu hỏi phân tích và dữ liệu tổng hợp. Máy chủ không gửi thông tin cá nhân, từng dòng đơn hàng hoặc lịch sử chat sang Gemini.
-5. Trợ lý không tạo, sửa hay xóa dữ liệu. Hội thoại lưu tạm trong bộ nhớ trang và bị xóa khi tải lại hoặc đăng xuất.
+4. Ngôn ngữ trả lời tương ứng với câu hỏi mới nhất; Support không mặc định trả lời tiếng Việt và không lấy ngôn ngữ từ history cũ.
+5. Local AI gửi hội thoại tới Ollama và có thể gọi các công cụ tìm sản phẩm, khách hàng, đơn hàng hoặc tổng hợp doanh thu. Truy vấn có tham số và giới hạn kết quả.
+6. Cloud AI chỉ nhận câu hỏi phân tích và dữ liệu tổng hợp. Máy chủ không gửi thông tin cá nhân, từng dòng đơn hàng hoặc lịch sử chat sang Gemini.
+7. Trợ lý không tạo, sửa hay xóa dữ liệu. Hội thoại lưu tạm trong bộ nhớ trang và bị xóa khi tải lại hoặc đăng xuất.
 
 Kết quả do mô hình tạo có thể không chính xác. Kiểm chứng số liệu quan trọng bằng báo cáo của website hoặc database. Dataset Northwind là dữ liệu mẫu lịch sử; tiền tệ gốc là USD.
 

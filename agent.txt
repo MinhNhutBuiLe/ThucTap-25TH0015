@@ -30,6 +30,8 @@ không coi dữ liệu Northwind là dữ liệu giao dịch thời gian thực.
 - Hỏi doanh thu, xu hướng năm, danh mục: route Local mặc định. Chỉ route sang
   Cloud khi AI_CLOUD_ENABLED=true và API key/model đã cấu hình.
 - Hỏi chung không cần Northwind: ưu tiên Local.
+- Ngôn ngữ phản hồi được xác định theo tin nhắn mới nhất của người dùng; Support
+  không mặc định tiếng Việt. Lịch sử hội thoại không làm thay đổi lựa chọn này.
 - Nội dung nhạy cảm, địa chỉ, điện thoại, email, định danh: không route Cloud;
   xử lý trong Local hoặc từ chối/cảnh báo giới hạn.
 - History tối đa 10 tin nhắn, mỗi tin tối đa 4000 ký tự. Trình duyệt không được
