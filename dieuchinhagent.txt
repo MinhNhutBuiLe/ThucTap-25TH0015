@@ -1,0 +1,151 @@
+HUONG DAN DIEU CHINH AI AGENT THANH SUPPORT
+==========================================
+
+Muc tieu
+--------
+Chuyen giao dien chat hien tai thanh mot tro ly duy nhat ten "Support".
+Nguoi dung chi nhap cau hoi va nhan cau tra loi; khong can chon Local AI hay
+Cloud AI. Backend tu dieu phoi Local AI (Ollama) va Cloud AI (Gemini) theo
+loai yeu cau, muc dich su dung va chinh sach du lieu.
+
+Tai lieu nay la huong dan trien khai cho repository Northwind hien tai; khong
+yeu cau thay doi database nghiep vu hoac cap quyen ghi cho AI.
+
+Hien trang can ke thua
+----------------------
+- web/app/static/index.html hien co menu chon Local/Cloud trong cua so chat.
+- web/app/static/app.js gui provider va cac truong khac den POST /api/assistant.
+- web/app/main.py bao ve API chat bang dang nhap va quyen data.read.
+- agent/assistant.py xu ly hai nhanh rieng: Local chat tu do, Cloud phan tich
+  cac mau tong hop co san.
+- Local AI co cac cong cu doc Northwind duoc cho phep; Cloud AI chi nhan mot
+  so lieu tong hop. Can duy tri cac gioi han nay trong qua trinh chuyen doi.
+
+Thiet ke dich den
+-----------------
+1. Giao dien chi hien thi ten Support, khung chat, lich su hoi thoai trong
+   phien trang hien tai va trang thai dang xu ly. Xoa lua chon provider va
+   cac dieu khien chi danh rieng cho mot provider.
+2. Trinh duyet gui message va history toi mot API chat duy nhat. Khong cho
+   trinh duyet quyet dinh provider, gui API key, hoac goi thang Ollama/Gemini.
+3. Them bo dieu phoi trong agent/assistant.py (hoac tach module neu can) de
+   lua chon quy trinh va goi provider. API key, endpoint, model, va chinh sach
+   dieu phoi chi duoc doc tu cau hinh server.
+4. Local AI la lop uu tien cho hoi dap va truy van database. Chi su dung cac
+   cong cu doc da duoc cho phep; khong cho mo hinh tao SQL tuy y hoac ghi/xoa
+   du lieu.
+5. Chi goi Cloud AI khi yeu cau can phan tich/ngon ngu ma Local khong dap ung
+   tot va du lieu can thiet co the chia se. Cloud nhan cau hoi da toi thieu hoa
+   va so lieu tong hop can thiet, khong nhan ban ghi khach hang, thong tin lien
+   he, tung dong don hang, hoac toan bo lich su chat.
+6. Support chi tra loi mot ket qua cuoi cung. Neu can, backend co the dua ket
+   qua phan tich Cloud cung cac so lieu tong hop ve Local de dien dat; chi lam
+   viec nay neu co loi ich ro rang, vi no tang do tre va chi phi. Cac so lieu
+   goc tu database phai duoc giu rieng de doi chieu va hien thi nguon/can cu.
+
+Luong xu ly khuyen nghi
+----------------------
+1. Xac thuc phien va quyen data.read nhu API hien tai; kiem tra do dai, dinh
+   dang message va gioi han history.
+2. Bo dieu phoi xac dinh yeu cau can tra cuu Northwind, phan tich tong hop,
+   hay hoi dap khong can database. Khong dung ket qua phan loai cua mo hinh de
+   cap them quyen hoac mo rong tap cong cu.
+3. Neu can du lieu, Local AI su dung cac cong cu allowlist hien co. Backend
+   thuc thi truy van co tham so, gioi han so ket qua, va chi tra ve cac truong
+   can cho cau hoi.
+4. Neu can phan tich Cloud, backend tao goi du lieu tong hop toi thieu. Loai
+   bo thong tin dinh danh va noi dung nhay cam truoc khi gui. Neu khong the
+   bao dam du lieu an toan de chia se, khong goi Cloud; tra loi bang Local hoac
+   thong bao gioi han.
+5. Tao cau tra loi tu ket qua cong cu va/hoac phan tich. Phan biet ro so lieu
+   truy van duoc voi nhan dinh cua AI; khong tu dien so lieu bi thieu.
+6. Tra ve loi ro rang neu provider that bai. Chi fallback sang Local khi Local
+   co du du lieu va co the tra loi; khong duoc im lang bo qua loi Cloud nhung
+   van khang dinh da co phan tich Cloud.
+
+Quy tac dieu phoi mac dinh
+--------------------------
+- Tra cuu ten san pham, ton kho, khach hang, don hang: Local-only. Khong gui
+  thong tin khach hang hay ket qua chi tiet sang Cloud.
+- Cau hoi ve doanh thu, xu huong nam, hoac so sanh danh muc: Local lay so lieu
+  tong hop; Cloud phan tich neu duoc phep boi cau hinh/chinh sach.
+- Hoi dap khong can Northwind: uu tien Local. Chi dung Cloud neu chinh sach
+  server cho phep va co loi ich ro rang.
+- Cau hoi co du lieu nhay cam, yeu cau vuot quyen, hoac khong ro pham vi chia
+  se: khong gui du lieu len Cloud; hoi lai, tu choi, hoac tra loi trong pham vi
+  Local.
+- Khong goi ca hai model cho moi tin nhan. Dat timeout va gioi han so lan goi
+  de han che chi phi, do tre va vong lap agent.
+
+Pham vi file can cap nhat
+-------------------------
+- web/app/static/index.html:
+  Doi tieu de tro ly thanh "Support"; xoa select Local/Cloud va cac control
+  chi dung cho Cloud task. Giu mot o nhap tu do.
+- web/app/static/app.js:
+  Bo logic updateAssistantProvider va cac nhanh theo provider; gui message va
+  history toi API chat duy nhat. Hien thi trang thai dang xu ly va loi ro rang.
+- agent/assistant.py:
+  Sua AssistantInput de nhan message/history thay vi provider do client chon.
+  Them bo dieu phoi va cac ham rieng de: lay facts bang Local, phan tich Cloud
+  tren du lieu duoc phep, va ket hop ket qua. Tai su dung cong cu doc hien co.
+- web/app/main.py:
+  Giu nguyen xac thuc/quyen data.read. Neu thay schema request hoac config API,
+  cap nhat endpoint tuong ung va dam bao khong tiet lo secret.
+- agent/.env.example, agent/README.md, README.md, agent.txt:
+  Cap nhat cach cau hinh va huong dan van hanh. Khong ghi API key that. Neu
+  AI_DEFAULT_PROVIDER khong con duoc dung, xoa hoac ghi ro no chi con la cau
+  hinh cu; khong dung no lam lua chon tren giao dien.
+- tests/test_app.py va cac test agent lien quan:
+  Cap nhat payload API va bo sung test cho cac nhanh dieu phoi ben duoi.
+
+Bao mat va van hanh
+-------------------
+- Bao mat API key trong agent/.env; khong gui key toi browser, log, hoac Git.
+- Chi dung Cloud endpoint duoc phe duyet. Neu chinh sach khong cho phep chia
+  se du lieu tong hop, phai co cau hinh tat Cloud va Support van hoat dong voi
+  Local.
+- Xem moi noi dung nguoi dung, lich su hoi thoai va ket qua model la dau vao
+  khong dang tin. Khong de prompt trong chat thay doi allowlist, quyen, SQL,
+  hoac chinh sach chia se du lieu.
+- Khong gui nguyen van ket qua tool co thong tin ca nhan sang Cloud. Chi chon
+  cot va tong hop can thiet; kiem tra ca prompt/history truoc khi gui.
+- Khong luu hoi thoai vao database/localStorage neu chua co yeu cau va chinh
+  sach luu tru, quyen truy cap, va thoi han xoa ro rang.
+- Ghi log provider, thoi gian, va ma loi can thiet de chan doan; khong ghi API
+  key, toan bo history, hay du lieu ca nhan.
+- Dung timeout, gioi han token/so buoc tool va gioi han tan suat hop ly.
+  Provider loi phai hien thong bao de hieu, khong tra ve thanh cong gia.
+
+Kiem thu chap nhan
+------------------
+1. Giao dien chi co mot Support; chat khong can lua chon provider.
+2. Hoi ve san pham/ton kho goi Local va tra cuu dung; khong goi Cloud.
+3. Hoi phan tich doanh thu goi Cloud chi khi duoc bat va chi gui aggregate
+   duoc phep; ket qua co can cu so lieu.
+4. Neu Cloud bi tat/loi/timeout, Support khong bi treo va khong tu nhan da
+   phan tich Cloud; fallback Local chi khi co du lieu de tra loi.
+5. Khong gui API key, thong tin khach hang, tung dong don hang, hay history
+   nhay cam sang Cloud trong cac test dieu phoi.
+6. Request an danh bi tu choi; nguoi dung khong co data.read bi tu choi.
+   Khong tool nao co the ghi/xoa database.
+7. Test truong hop model yeu cau tool khong co trong allowlist, tra ve JSON
+   hong, vuot gioi han buoc, va loi provider.
+8. Chay test hien co: python -m pytest; cap nhat tai lieu cau hinh va huong
+   dan chay theo hanh vi moi.
+
+Trinh tu trien khai
+-------------------
+1. Cap nhat contract request/response va test API truoc.
+2. Xay bo dieu phoi server-side voi mac dinh Local-only; them Cloud sau khi
+   da co quy tac du lieu, timeout, va fallback.
+3. Don giao dien va sua cac nhanh JavaScript de goi mot API chat.
+4. Chay test, kiem tra loi/cac nhanh bao mat, cap nhat tai lieu.
+5. Thu nghiem tren bo du lieu Northwind va cau hinh Cloud duoc phe duyet truoc
+   khi bat cho nguoi dung that.
+
+Tieu chi hoan tat
+-----------------
+Nguoi dung chi thay Support va khong phai tu chon Local/Cloud. Backend tu
+chon luong xu ly an toan, chi goi Cloud khi can va duoc phep, giu cac thao tac
+database chi doc, bao loi/fallback minh bach, va cac test chap nhan deu dat.
