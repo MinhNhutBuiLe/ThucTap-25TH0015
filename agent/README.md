@@ -14,7 +14,8 @@ Các thiết lập chính:
 
 | Biến | Ý nghĩa |
 |---|---|
-| `AI_DEFAULT_PROVIDER` | Provider được chọn ban đầu: `local` hoặc `cloud` |
+| `AI_CLOUD_ENABLED` | Cho phép Support điều phối sang Gemini: `true` hoặc `false` |
+| `AI_PROVIDER_TIMEOUT_SECONDS` | Timeout cho mỗi provider, mặc định `30` giây |
 | `AI_LOCAL_BASE_URL` | Địa chỉ API OpenAI-compatible của Ollama |
 | `AI_LOCAL_API_KEY` | API key nếu Ollama yêu cầu; giá trị mặc định là `ollama` |
 | `AI_LOCAL_MODEL` | Tên model đã cài trong Ollama |
@@ -38,14 +39,15 @@ Với Ollama, cài đặt và chạy Ollama, tải model tương ứng với `AI
 uvicorn web.app.main:app --reload
 ```
 
-Đăng nhập website, mở nút ✦ và chọn Local AI hoặc Cloud AI. Cấu hình Cloud AI yêu cầu API key và model hợp lệ. Provider chưa sẵn sàng sẽ trả lỗi trong cửa sổ chat; không cần cấu hình AI để khởi động website.
+Đăng nhập website, mở nút ✦ tên **Support**. Người dùng chỉ nhập câu hỏi; không chọn backend. Cloud chỉ được gọi khi `AI_CLOUD_ENABLED=true`, API key/model hợp lệ và yêu cầu thuộc phạm vi phân tích. Provider chưa sẵn sàng phải báo lỗi rõ ràng; không cần cấu hình AI để khởi động website.
 
 ## Cách hoạt động
 
 1. Trình duyệt gửi yêu cầu qua API của website; không gọi trực tiếp database hoặc provider và không nhận API key.
 2. Endpoint chat yêu cầu đăng nhập và quyền `data.read`.
+3. Support điều phối server-side: tra cứu/khách hàng/đơn hàng ưu tiên Local; yêu cầu phân tích doanh thu có thể định tuyến Cloud khi được bật.
 3. Local AI gửi hội thoại tới Ollama và có thể gọi các công cụ tìm sản phẩm, khách hàng, đơn hàng hoặc tổng hợp doanh thu. Truy vấn có tham số và giới hạn kết quả.
-4. Cloud AI chỉ hỗ trợ các phân tích dựng sẵn. Máy chủ gửi số liệu tổng hợp tới Gemini; không gửi thông tin cá nhân hoặc từng dòng đơn hàng.
+4. Cloud AI chỉ nhận câu hỏi phân tích và dữ liệu tổng hợp. Máy chủ không gửi thông tin cá nhân, từng dòng đơn hàng hoặc lịch sử chat sang Gemini.
 5. Trợ lý không tạo, sửa hay xóa dữ liệu. Hội thoại lưu tạm trong bộ nhớ trang và bị xóa khi tải lại hoặc đăng xuất.
 
 Kết quả do mô hình tạo có thể không chính xác. Kiểm chứng số liệu quan trọng bằng báo cáo của website hoặc database. Dataset Northwind là dữ liệu mẫu lịch sử; tiền tệ gốc là USD.

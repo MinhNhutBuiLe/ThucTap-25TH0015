@@ -667,6 +667,7 @@ document.addEventListener("keydown", (event) => {
 const assistantHistory = [];
 const assistantMessages = $("#assistant-messages");
 let assistantConfigLoaded = false;
+let supportBusy = false;
 
 function addAssistantMessage(role, content) {
   const message = document.createElement("div");
@@ -681,20 +682,8 @@ function resetAssistant() {
   assistantMessages.replaceChildren();
   addAssistantMessage(
     "assistant",
-    "Xin chào! Mình có thể giúp tra cứu sản phẩm, khách hàng, đơn hàng và số liệu bán hàng Northwind.",
+    "Xin chào! Mình là Support, có thể tra cứu dữ liệu và phân tích bán hàng Northwind.",
   );
-}
-
-function updateAssistantProvider() {
-  const cloud = $("#assistant-provider").value === "cloud";
-  $("#assistant-task-label").hidden = !cloud;
-  $("#assistant-input").disabled = cloud;
-  $("#assistant-input").placeholder = cloud
-    ? "Cloud AI sử dụng các mẫu phân tích tổng hợp bên trên."
-    : "Hỏi về sản phẩm, đơn hàng...";
-  $("#assistant-hint").textContent = cloud
-    ? "Chỉ gửi số liệu tổng hợp, không gửi thông tin cá nhân hay chi tiết từng đơn hàng."
-    : "Local AI tra cứu dữ liệu Northwind; chỉ đọc, không sửa dữ liệu.";
 }
 
 $("#assistant-launcher").addEventListener("click", async () => {
@@ -704,8 +693,9 @@ $("#assistant-launcher").addEventListener("click", async () => {
   if (!panel.hidden && !assistantConfigLoaded) {
     try {
       const config = await api("/api/assistant-config");
-      $("#assistant-provider").value = config.default_provider;
-      updateAssistantProvider();
+      $("#assistant-hint").textContent = config.cloud_enabled
+        ? "Support điều phối Local/Cloud an toàn; Cloud chỉ nhận dữ liệu tổng hợp."
+        : "Support đang ưu tiên Local AI; Cloud chưa được bật.";
       assistantConfigLoaded = true;
     } catch (error) {
       if (currentUser) {
@@ -714,7 +704,7 @@ $("#assistant-launcher").addEventListener("click", async () => {
     }
   }
   if (!panel.hidden) {
-    if ($("#assistant-provider").value === "local") $("#assistant-input").focus();
+    $("#assistant-input").focus();
   }
 });
 $("#assistant-close").addEventListener("click", () => {
@@ -723,51 +713,41 @@ $("#assistant-close").addEventListener("click", () => {
   $("#assistant-launcher").focus();
 });
 $("#assistant-clear").addEventListener("click", resetAssistant);
-$("#assistant-provider").addEventListener("change", updateAssistantProvider);
 $("#assistant-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const provider = $("#assistant-provider").value;
   const input = $("#assistant-input");
   const message = input.value.trim();
-  const task = $("#assistant-task").value;
-  if (provider === "local" && !message) {
+  if (!message || supportBusy) {
     input.focus();
     return;
   }
-
-  const displayMessage = provider === "cloud"
-    ? $("#assistant-task option:checked").textContent
-    : message;
-  addAssistantMessage("user", displayMessage);
+  addAssistantMessage("user", message);
   const send = $("#assistant-send");
+  supportBusy = true;
   send.disabled = true;
   input.value = "";
+  $("#assistant-hint").dataset.previous = $("#assistant-hint").textContent;
+  $("#assistant-hint").textContent = "Support đang xử lý...";
   try {
     const response = await api("/api/assistant", {
       method: "POST",
-      body: JSON.stringify({
-        provider,
-        ...(provider === "local"
-          ? { message, history: assistantHistory.slice(-10) }
-          : { task }),
-      }),
+      body: JSON.stringify({ message, history: assistantHistory.slice(-10) }),
     });
     addAssistantMessage("assistant", response.reply);
-    if (provider === "local") {
-      assistantHistory.push(
-        { role: "user", content: message },
-        { role: "assistant", content: response.reply },
-      );
-      assistantHistory.splice(0, Math.max(0, assistantHistory.length - 10));
-    }
+    assistantHistory.push(
+      { role: "user", content: message },
+      { role: "assistant", content: response.reply },
+    );
+    assistantHistory.splice(0, Math.max(0, assistantHistory.length - 10));
   } catch (error) {
     if (currentUser) addAssistantMessage("assistant", `Không thể trả lời: ${error.message}`);
   } finally {
+    supportBusy = false;
     send.disabled = false;
-    if (provider === "local") input.focus();
+    $("#assistant-hint").textContent = $("#assistant-hint").dataset.previous || "Support điều phối backend an toàn.";
+    input.focus();
   }
 });
-updateAssistantProvider();
 
 async function initialize() {
   try {

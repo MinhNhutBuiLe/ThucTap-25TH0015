@@ -1,116 +1,129 @@
-TRỢ LÝ AI NORTHWIND — KIẾN TRÚC VÀ VẬN HÀNH
+SUPPORT - AGENT DUY NHAT CHO WEBSITE NORTHWIND
 ================================================
 
 1. Mục đích
 -----------
-Trợ lý AI là cửa sổ chat nổi trong website Northwind ERP. Người dùng chỉ nhìn
-thấy và sử dụng chat sau khi đăng nhập website. Trợ lý hỗ trợ hỏi đáp dữ liệu
-mẫu Northwind, không phải nguồn dữ liệu thời gian thực bên ngoài và không thay
-thế chức năng báo cáo chính thức.
+Support là cửa sổ chat nổi trong website Northwind ERP. Người dùng chỉ nhập
+câu hỏi và không chọn Local AI hay Cloud AI. Support điều phối hai backend
+Ollama và Gemini ở phía máy chủ, giữ API key và chính sách dữ liệu khỏi trình
+duyệt.
 
-2. Thành phần và liên kết với website
--------------------------------------
-- Giao diện: web/app/static/index.html khai báo nút chat và cửa sổ pop-up;
-  web/app/static/app.js điều khiển hội thoại, lựa chọn provider, và gọi API;
-  web/app/static/styles.css định dạng desktop, mobile và giao diện tối.
-- API: web/app/main.py cung cấp GET /api/assistant-config và POST
-  /api/assistant. Middleware phiên đăng nhập bảo vệ cả hai endpoint. API chat
-  được xếp quyền data.read vì agent chỉ cung cấp truy vấn đọc; nhân viên và
-  quản lý đều được dùng theo quyền đọc dữ liệu hiện có.
-- Dịch vụ: agent/assistant.py kiểm tra yêu cầu, chọn provider, tạo hội thoại
-  với model và chạy các công cụ tìm kiếm/đọc dữ liệu khi provider local yêu cầu.
-  Mô-đun tái sử dụng database helper và SQL expression của website.
-- Database: agent dùng cùng ENGINE và DATABASE_URL của website. Nó không tạo,
-  sửa hay xóa bản ghi. Không cấp quyền ghi riêng cho AI; tài khoản SQL vẫn cần
-  quyền nghiệp vụ mà website sử dụng.
+Support không thay thế chức năng báo cáo, không thực hiện ghi/xóa dữ liệu và
+không coi dữ liệu Northwind là dữ liệu giao dịch thời gian thực.
 
-Luồng xử lý: trình duyệt -> cookie phiên website -> API FastAPI -> agent ->
-SQL Server (truy vấn được giới hạn) và/hoặc AI provider -> phản hồi dạng text
-trở lại cửa sổ chat. API key chỉ ở máy chủ. Nội dung trả lời được gắn vào DOM
-qua textContent, không được diễn giải như HTML.
-
-3. Chế độ AI và dữ liệu
+2. Liên kết thành phần
 ----------------------
-Local (mặc định): Ollama chạy trên máy/server của ứng dụng; người dùng chat tự
-do bằng tiếng Việt. Agent cung cấp bốn công cụ chỉ đọc:
-- Tìm sản phẩm và danh mục (tối đa 10 kết quả).
-- Tìm công ty/khách hàng theo công ty, người liên hệ hoặc thành phố (tối đa 10).
-- Tìm đơn theo mã đơn hoặc tên công ty (tối đa 10).
-- Tổng hợp số đơn, doanh thu, doanh thu theo năm và sản phẩm bán chạy.
+- Giao diện: web/app/static/index.html hiển thị tên Support và ô nhập duy nhất.
+  web/app/static/app.js gửi message/history, hiển thị trạng thái xử lý/lỗi và
+  không gửi provider/task/API key.
+- API: web/app/main.py cung cấp GET /api/assistant-config và POST
+  /api/assistant. Cả hai endpoint yêu cầu phiên đăng nhập và quyền data.read.
+- Điều phối: agent/assistant.py nhận message/history, phân loại theo quy tắc
+  server-side, chọn Local hoặc Cloud và trả reply/backend.
+- Dữ liệu: agent dùng ENGINE/DATABASE_URL chung với website. Chỉ gọi SQL SELECT
+  có tham số, allowlist tool và giới hạn kết quả. Không tạo, sửa hoặc xóa dữ liệu.
 
-Với chế độ local, câu hỏi và kết quả công cụ được gửi tới Ollama cấu hình tại
-AI_LOCAL_BASE_URL. Nếu Ollama chạy trên máy khác, dữ liệu truy vấn sẽ tới máy
-đó; chỉ dùng endpoint đáng tin cậy. Dữ liệu khách hàng có thể gồm số điện thoại,
-do đó không chuyển chế độ local sang endpoint bên ngoài không được phê duyệt.
+3. Quy tắc điều phối
+--------------------
+- Hỏi sản phẩm, tồn kho, khách hàng, đơn hàng: route Local-only. Không gửi kết
+  quả chi tiết hay thông tin liên hệ sang Cloud.
+- Hỏi doanh thu, xu hướng năm, danh mục: route Local mặc định. Chỉ route sang
+  Cloud khi AI_CLOUD_ENABLED=true và API key/model đã cấu hình.
+- Hỏi chung không cần Northwind: ưu tiên Local.
+- Nội dung nhạy cảm, địa chỉ, điện thoại, email, định danh: không route Cloud;
+  xử lý trong Local hoặc từ chối/cảnh báo giới hạn.
+- History tối đa 10 tin nhắn, mỗi tin tối đa 4000 ký tự. Trình duyệt không được
+  quyết định backend.
 
-Cloud (Gemini): giao diện chỉ cho chọn ba mẫu phân tích dựng sẵn: tổng quan bán
-hàng, xu hướng doanh thu theo năm, và hiệu quả danh mục. Server tạo aggregate
-từ SQL rồi gửi aggregate đó và chỉ dẫn phân tích tới Gemini. Không gửi câu hỏi
-tự do, tên/địa chỉ/số điện thoại khách hàng hay từng dòng đơn hàng. Cần tuân thủ
-chính sách dữ liệu và điều khoản của nhà cung cấp trước khi bật cloud.
+4. Luồng Local
+--------------
+1. Support xây system prompt và thêm tối đa 10 tin lịch sử do trình duyệt gửi.
+2. Ollama có thể yêu cầu một trong bốn tool allowlist: search_products,
+   search_customers, search_orders hoặc get_sales_summary.
+3. Server kiểm tra tên tool, JSON arguments và chuyển tham số vào truy vấn
+   parameterized. Kết quả tìm kiếm tối đa 10 dòng.
+4. Kết quả tool được gửi lại model tối đa 4 bước; model trả reply cuối.
+5. Model không nhận SQL tự do, không thể tạo/cấp quyền công cụ mới và không
+   kết nối trực tiếp đến SQL Server.
 
-Phản hồi AI có thể sai hoặc thiếu; hãy kiểm chứng số liệu quan trọng trên báo
-cáo website hoặc SQL. Dataset Northwind là dữ liệu mẫu lịch sử, tiền tệ gốc là
-USD. Agent không thực hiện thao tác nghiệp vụ.
+5. Luồng Cloud
+--------------
+Cloud chỉ chạy khi được bật và yêu cầu nằm trong phạm vi phân tích. Server tính
+aggregate từ Northwind, loại bỏ khách hàng, địa chỉ, điện thoại, từng dòng đơn
+hàng và lịch sử hội thoại, rồi gửi aggregate cùng câu hỏi đã tối thiểu hóa tới
+Gemini.
 
-4. Cài đặt
-----------
-1) Cài SQL Server/ODBC và cấu hình website theo README.md. Cơ sở dữ liệu,
-   bảng tài khoản và WEB_SESSION_SECRET phải sẵn sàng trước khi khởi động.
-2) Từ thư mục gốc, tạo/cấu hình `.env` website như hướng dẫn README.md.
-3) Tạo cấu hình riêng cho AI:
-   PowerShell: Copy-Item agent/.env.example agent/.env
-   Linux/macOS: cp agent/.env.example agent/.env
-4) Cài dependency ở thư mục gốc:
-   python -m pip install -r requirements.txt
-5) Cài và khởi động Ollama; tải model được chọn, ví dụ:
-   ollama pull qwen2.5:3b
-   Ollama mặc định phải phục vụ API OpenAI-compatible tại
-   http://127.0.0.1:11434/v1.
-6) Chạy website: uvicorn web.app.main:app --reload
-7) Đăng nhập và mở nút ✦ ở góc dưới giao diện.
+Nếu Cloud không cấu hình, timeout, lỗi hoặc trả dữ liệu không dùng được,
+Support thử fallback Local chỉ khi Local có đủ dữ liệu để trả lời. Nếu Local
+không thể trả lời, API trả lỗi rõ ràng. Không được mặc nhiên trình bày fallback
+như một phân tích đã hoàn tất bởi Cloud.
 
-Không cần cấu hình AI để website khởi động; chat báo lỗi cấu hình rõ ràng khi
-provider hoặc model chưa sẵn sàng.
+6. Contract API
+---------------
+POST /api/assistant yêu cầu:
 
-5. Cấu hình môi trường agent/.env
---------------------------------
-AI_DEFAULT_PROVIDER=local
-  Provider được chọn mặc định khi mở cửa sổ chat: local hoặc cloud.
+{
+  "message": "Doanh thu theo năm",
+  "history": [
+    {"role": "user", "content": "..."},
+    {"role": "assistant", "content": "..."}
+  ]
+}
+
+provider/task không còn được trình duyệt gửi; payload có provider/task bị từ
+chối bởi schema. Phản hồi thành công:
+
+{
+  "reply": "Nội dung trả lời...",
+  "backend": "local hoặc cloud"
+}
+
+GET /api/assistant-config trả tên Support và trạng thái Cloud được bật.
+
+7. Cấu hình
+-----------
+Sao chép mẫu:
+
+PowerShell:
+Copy-Item agent/.env.example agent/.env
+
+Linux/macOS:
+cp agent/.env.example agent/.env
+
+AI_CLOUD_ENABLED=false
+AI_PROVIDER_TIMEOUT_SECONDS=30
 AI_LOCAL_BASE_URL=http://127.0.0.1:11434/v1
 AI_LOCAL_API_KEY=ollama
 AI_LOCAL_MODEL=qwen2.5:3b
-  Base URL, API key (nếu server yêu cầu) và tên model Ollama.
 AI_CLOUD_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 AI_CLOUD_API_KEY=
 AI_CLOUD_MODEL=gemini-3.5-flash-lite
-  Base URL OpenAI-compatible, API key bí mật và model Gemini.
 
-Không gửi file agent/.env, API key hoặc thông tin đăng nhập vào Git. Đặt quyền
-đọc file cấu hình phù hợp, giới hạn truy cập máy chủ, và luân chuyển key nếu
-bị lộ. Biến môi trường của tiến trình có ưu tiên cao hơn file cấu hình.
+Không commit agent/.env hoặc API key. AI_DEFAULT_PROVIDER đã không còn điều
+phối giao diện; AI_CLOUD_ENABLED là công tắc server cho Cloud.
 
-6. Giới hạn và bảo vệ
---------------------
-- Cần có phiên website hợp lệ; endpoint chat không công khai/ẩn danh.
-- Payload hội thoại giới hạn 4000 ký tự mỗi tin nhắn và tối đa 10 tin lịch sử.
-- SQL agent chỉ dùng câu lệnh SELECT có tham số cho nội dung tìm kiếm; kết quả
-  tìm kiếm bị giới hạn. Không truyền SQL tự do từ model hoặc người dùng.
-- Cloud chỉ chấp nhận enum task cố định và chỉ nhận số liệu tổng hợp.
-- Không nên phơi bày Ollama/Gemini proxy trực tiếp ra Internet. Dùng TLS và
-  firewall cho website được triển khai công khai; cấu hình cookie secure theo
-  README.md.
-- Sai khác quyền database, schema, provider/model hoặc mạng sẽ làm API trả lỗi;
-  xem log máy chủ và xác nhận trước rằng SQL Server/provider hoạt động.
-- Lịch sử chat chỉ giữ ở bộ nhớ của trang hiện tại, không lưu vào SQL hoặc
-  localStorage. Tải lại trang sẽ xóa hội thoại.
+8. Bảo mật và vận hành
+----------------------
+- API key, endpoint và model chỉ đọc phía server.
+- Chỉ Cloud endpoint được phê duyệt mới nhận dữ liệu tổng hợp.
+- Không log API key, full history hoặc thông tin cá nhân.
+- Timeout mặc định 30 giây và giới hạn 4 vòng tool Local.
+- Ollama/Gemini không được công khai proxy trực tiếp nếu chưa có bảo vệ.
+- Dùng HTTPS, cookie bảo mật theo README và giữ quyền data.read tối thiểu.
+- Kiểm tra rate limit, log provider/thời gian/mã lỗi và chính sách lưu trữ trước
+  khi bật lưu bền vững.
 
-7. Chẩn đoán nhanh
-------------------
-- "Chưa cấu hình AI_LOCAL_MODEL": đặt AI_LOCAL_MODEL và xác nhận model đã tải.
-- Không kết nối được Ollama: kiểm tra ollama serve, AI_LOCAL_BASE_URL và firewall.
-- Gemini chưa cấu hình: đặt AI_CLOUD_API_KEY cùng AI_CLOUD_MODEL trong agent/.env.
-- SQL lỗi: xác nhận website truy cập được bảng Northwind, tên bảng Order Details,
-  schema và DATABASE_URL; agent dùng cùng cấu hình DB website.
-- 401: đăng nhập lại. 403: xác nhận role có quyền data.read.
-- Chạy kiểm tra hồi quy: python -m pytest
+9. Kiểm thử
+-----------
+Chạy: python -m pytest
+
+Các trường hợp cần kiểm tra:
+- Giao diện chỉ hiển thị Support, không có chọn provider/task.
+- Lookup sản phẩm/tồn kho/khách hàng/đơn hàng luôn route Local.
+- Phân tích doanh thu chỉ route Cloud khi AI_CLOUD_ENABLED=true.
+- Cloud tắt/lỗi/timeout không treo Support và fallback minh bạch.
+- Payload provider/task bị từ chối.
+- Request anonymous và user thiếu data.read bị 403/401.
+- Tool lạ, JSON hỏng, vòng tool quá giới hạn và provider lỗi.
+- Không gửi API key, lịch sử nhạy cảm, khách hàng hoặc từng dòng đơn hàng
+  sang Cloud.

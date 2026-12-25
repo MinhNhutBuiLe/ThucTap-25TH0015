@@ -25,9 +25,9 @@ class ChatMessage(BaseModel):
 
 
 class AssistantInput(BaseModel):
-    provider: Literal["local", "cloud"] = "local"
-    message: str | None = Field(default=None, max_length=4000)
-    task: Literal["sales_overview", "yearly_trend", "category_performance"] | None = None
+    model_config = {"extra": "forbid"}
+
+    message: str = Field(min_length=1, max_length=4000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=10)
 
 
@@ -218,6 +218,7 @@ def cloud_aggregate() -> dict[str, Any]:
 def build_ai_client(provider: Literal["local", "cloud"]) -> tuple[Any, str]:
     from openai import OpenAI
 
+    timeout = float(os.getenv("AI_PROVIDER_TIMEOUT_SECONDS", "30"))
     if provider == "local":
         model = os.getenv("AI_LOCAL_MODEL")
         if not model:
@@ -229,6 +230,7 @@ def build_ai_client(provider: Literal["local", "cloud"]) -> tuple[Any, str]:
             OpenAI(
                 api_key=os.getenv("AI_LOCAL_API_KEY", "ollama"),
                 base_url=os.getenv("AI_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
+                timeout=timeout,
             ),
             model,
         )
@@ -247,42 +249,43 @@ def build_ai_client(provider: Literal["local", "cloud"]) -> tuple[Any, str]:
                 "AI_CLOUD_BASE_URL",
                 "https://generativelanguage.googleapis.com/v1beta/openai/",
             ),
+            timeout=timeout,
         ),
         model,
     )
 
 
-def assistant(payload: AssistantInput) -> dict[str, str]:
-    try:
-        if payload.provider == "cloud":
-            if not payload.task:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Gemini chỉ hỗ trợ các mẫu phân tích tổng hợp có sẵn.",
-                )
-            client, model = build_ai_client("cloud")
-            aggregate = cloud_aggregate()
-            messages = [
-                {
-                    "role": "system",
-                    "content": (
-                        "Bạn là trợ lý phân tích bộ dữ liệu bán hàng mẫu Northwind. "
-                        "Số tiền được tính bằng USD. Chỉ phân tích dữ liệu tổng hợp "
-                        "được đính kèm; không yêu cầu hoặc suy đoán thông tin cá nhân. "
-                        "Trả lời tiếng Việt, nêu rõ khi số liệu không đủ và không giả định "
-                        "đây là hoạt động bán hàng thời gian thực. "
-                        "Số liệu tổng hợp (JSON): "
-                        + json.dumps(aggregate, ensure_ascii=False, default=str)
-                    ),
-                },
-                {"role": "user", "content": CLOUD_TASK_PROMPTS[payload.task]},
-            ]
-            result = client.chat.completions.create(model=model, messages=messages)
-            reply = result.choices[0].message.content
-            return {"reply": reply or "Tôi chưa có câu trả lời cho yêu cầu này.", "provider": "cloud"}
+def cloud_enabled() -> bool:
+    return os.getenv("AI_CLOUD_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
-        if not payload.message or not payload.message.strip():
-            raise HTTPException(status_code=422, detail="Hãy nhập câu hỏi cho Local AI.")
+
+def classify_request(message: str) -> Literal["lookup", "analysis", "general"]:
+    text = message.lower()
+    lookup_terms = (
+        "sản phẩm", "san pham", "tồn kho", "ton kho", "khách hàng", "khach hang",
+        "customer", "đơn hàng", "don hang", "order", "địa chỉ", "dia chi",
+        "điện thoại", "dien thoai",
+    )
+    analysis_terms = (
+        "doanh thu", "xu hướng", "xu huong", "trending", "bán hàng", "ban hang",
+        "danh mục", "danh muc", "category", "năm", "theo năm", "tổng quan",
+        "so sánh", "so sanh", "hiệu quả",
+    )
+    if any(term in text for term in lookup_terms):
+        return "lookup"
+    if any(term in text for term in analysis_terms):
+        return "analysis"
+    return "general"
+
+
+def route_request(message: str) -> Literal["local", "cloud"]:
+    if classify_request(message) == "analysis" and cloud_enabled():
+        return "cloud"
+    return "local"
+
+
+def call_local(payload: AssistantInput) -> dict[str, str]:
+    try:
         client, model = build_ai_client("local")
         messages: list[dict[str, Any]] = [
             {
@@ -304,12 +307,22 @@ def assistant(payload: AssistantInput) -> dict[str, str]:
             if not message.tool_calls:
                 return {
                     "reply": message.content or "Tôi chưa có câu trả lời cho yêu cầu này.",
-                    "provider": "local",
+                    "backend": "local",
                 }
             messages.append(message.model_dump(exclude_none=True))
             for call in message.tool_calls:
-                arguments = json.loads(call.function.arguments or "{}")
-                output = execute_assistant_tool(call.function.name, arguments)
+                if call.function.name not in {
+                    "search_products", "search_customers", "search_orders", "get_sales_summary"
+                }:
+                    output = {"error": "Công cụ không được phép."}
+                else:
+                    try:
+                        arguments = json.loads(call.function.arguments or "{}")
+                        if not isinstance(arguments, dict):
+                            arguments = {}
+                    except json.JSONDecodeError:
+                        arguments = {}
+                    output = execute_assistant_tool(call.function.name, arguments)
                 messages.append(
                     {
                         "role": "tool",
@@ -321,8 +334,57 @@ def assistant(payload: AssistantInput) -> dict[str, str]:
     except HTTPException:
         raise
     except Exception as exc:
-        logger.exception("Assistant provider request failed", extra={"provider": payload.provider})
+        logger.exception("Support local provider request failed")
         raise HTTPException(
             status_code=502,
-            detail=f"Không gọi được {payload.provider} AI; hãy kiểm tra cấu hình và log máy chủ.",
+            detail="Không gọi được Local AI; hãy kiểm tra Ollama, model và log máy chủ.",
         ) from exc
+
+
+def call_cloud(payload: AssistantInput) -> dict[str, str]:
+    client, model = build_ai_client("cloud")
+    aggregate = cloud_aggregate()
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Bạn là bộ phân tích dữ liệu mẫu Northwind. Chỉ phân tích số liệu "
+                "tổng hợp đính kèm; không yêu cầu tên, địa chỉ, điện thoại, từng đơn "
+                "hàng hoặc lịch sử chat. Trả lời tiếng Việt, nêu rõ khi số liệu không "
+                "đủ và không giả định dữ liệu là hoạt động thời gian thực. "
+                "Số liệu tổng hợp (JSON): "
+                + json.dumps(aggregate, ensure_ascii=False, default=str)
+            ),
+        },
+        {"role": "user", "content": payload.message.strip()},
+    ]
+    result = client.chat.completions.create(model=model, messages=messages)
+    reply = result.choices[0].message.content
+    return {
+        "reply": reply or "Tôi chưa có câu trả lời cho yêu cầu này.",
+        "backend": "cloud",
+    }
+
+
+def assistant(payload: AssistantInput) -> dict[str, str]:
+    message = payload.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Hãy nhập câu hỏi cho Support.")
+
+    sensitive_terms = (
+        "địa chỉ", "dia chi", "điện thoại", "dien thoai", "email",
+        "passport", "căn cước", "can cuoc", "số thẻ", "so the",
+    )
+    if any(term in message.lower() for term in sensitive_terms):
+        return call_local(payload)
+
+    if route_request(message) == "cloud":
+        try:
+            return call_cloud(payload)
+        except HTTPException:
+            logger.warning("Support Cloud route failed; falling back to Local")
+        except Exception:
+            logger.exception("Support Cloud route failed; falling back to Local")
+        return call_local(payload)
+
+    return call_local(payload)

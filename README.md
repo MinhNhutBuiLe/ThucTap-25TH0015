@@ -97,11 +97,13 @@ Trợ lý xuất hiện dưới dạng nút chat nổi sau khi đăng nhập. T�
 Copy-Item agent/.env.example agent/.env
 ```
 
-Chế độ **Local AI** dùng Ollama mặc định tại `http://127.0.0.1:11434/v1`. Cài và khởi động Ollama, tải model được cấu hình trong `AI_LOCAL_MODEL` (mặc định `qwen2.5:3b`), rồi đặt `AI_DEFAULT_PROVIDER=local`.
+**Support** là trợ lý duy nhất trong cửa sổ chat. Người dùng không chọn Local/Cloud; máy chủ tự điều phối backend.
 
-Chế độ **Cloud AI** dùng Gemini. Điền `AI_CLOUD_API_KEY`, kiểm tra `AI_CLOUD_MODEL` và đặt `AI_DEFAULT_PROVIDER=cloud` nếu muốn mở chat ở chế độ đó. Không đưa API key vào mã nguồn hoặc gửi file `agent/.env` lên Git. Đọc [`agent.txt`](agent.txt) để biết luồng xử lý, phạm vi dữ liệu gửi tới từng provider và các bước chẩn đoán.
+Local AI dùng Ollama mặc định tại `http://127.0.0.1:11434/v1`. Cài và khởi động Ollama, tải model được cấu hình trong `AI_LOCAL_MODEL` (mặc định `qwen2.5:3b`).
 
-Website vẫn có thể chạy khi chưa cấu hình provider AI; chat sẽ báo lỗi cấu hình khi được sử dụng. Local AI có thể tra cứu dữ liệu Northwind bằng các công cụ chỉ đọc. Cloud AI chỉ chạy các mẫu phân tích trên số liệu tổng hợp, không nhận câu hỏi tự do hay dữ liệu chi tiết khách hàng/đơn hàng.
+Cloud AI dùng Gemini và mặc định tắt. Chỉ đặt `AI_CLOUD_ENABLED=true` sau khi API key/model và chính sách chia sẻ dữ liệu đã được kiểm tra. Không đưa API key vào mã nguồn hoặc gửi file `agent/.env` lên Git. Đọc [`agent.txt`](agent.txt) để biết luồng xử lý, quy tắc điều phối và các bước chẩn đoán.
+
+Website vẫn có thể chạy khi chưa cấu hình provider AI; chat sẽ báo lỗi cấu hình khi được sử dụng. Local AI tra cứu dữ liệu Northwind bằng công cụ chỉ đọc. Cloud AI chỉ nhận các yêu cầu phân tích được phép và dữ liệu tổng hợp, không nhận thông tin cá nhân hay từng dòng đơn hàng.
 
 ## 5. Khởi động và sử dụng
 

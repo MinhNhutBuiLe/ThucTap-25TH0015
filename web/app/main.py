@@ -1047,11 +1047,11 @@ from agent.assistant import AssistantInput, assistant  # noqa: E402
 
 
 @app.get("/api/assistant-config")
-def assistant_config() -> dict[str, str]:
-    default_provider = os.getenv("AI_DEFAULT_PROVIDER", "local")
-    if default_provider not in {"local", "cloud"}:
-        default_provider = "local"
-    return {"default_provider": default_provider}
+def assistant_config() -> dict[str, object]:
+    cloud_enabled = os.getenv("AI_CLOUD_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    return {"name": "Support", "cloud_enabled": cloud_enabled}
 
 
 @app.post("/api/assistant")

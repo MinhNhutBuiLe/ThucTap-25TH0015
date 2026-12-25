@@ -12,6 +12,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEST_DIRECTORY.name) / 'test.sqli
 os.environ["WEB_SESSION_SECRET"] = "test-session-secret-with-more-than-32-characters"
 
 import web.app.main as main_module  # noqa: E402
+import agent.assistant as assistant_module  # noqa: E402
 
 from web.app.main import ENGINE, FOREIGN_KEYS, PRIMARY_KEYS, TABLE_COLUMNS, app, quote_identifier  # noqa: E402
 
@@ -152,7 +153,7 @@ def test_login_is_required_and_assistant_is_read_only_for_authenticated_users(
     assert anonymous.get("/api/assistant-config").status_code == 401
     assert anonymous.post(
         "/api/assistant",
-        json={"provider": "local", "message": "Tìm sản phẩm Chai"},
+        json={"message": "Tìm sản phẩm Chai"},
     ).status_code == 401
     assert anonymous.post(
         "/api/login",
@@ -162,15 +163,21 @@ def test_login_is_required_and_assistant_is_read_only_for_authenticated_users(
     monkeypatch.setattr(
         main_module,
         "assistant",
-        lambda payload: {"reply": "Có sản phẩm Chai.", "provider": payload.provider},
+        lambda payload: {"reply": "Có sản phẩm Chai.", "backend": "local"},
     )
-    assert client.get("/api/assistant-config").status_code == 200
+    config = client.get("/api/assistant-config")
+    assert config.status_code == 200
+    assert config.json()["name"] == "Support"
     response = client.post(
         "/api/assistant",
-        json={"provider": "local", "message": "Tìm sản phẩm Chai"},
+        json={"message": "Tìm sản phẩm Chai"},
     )
     assert response.status_code == 200
-    assert response.json() == {"reply": "Có sản phẩm Chai.", "provider": "local"}
+    assert response.json() == {"reply": "Có sản phẩm Chai.", "backend": "local"}
+    assert client.post(
+        "/api/assistant",
+        json={"provider": "cloud", "message": "Tìm sản phẩm Chai"},
+    ).status_code == 422
 
     assert client.get("/api/tables/Products").json()["total"] == 1
     assert client.get("/api/tables/Orders").json()["total"] == 1
@@ -197,11 +204,11 @@ def test_manager_and_staff_permissions_are_enforced_by_api(client, monkeypatch):
     monkeypatch.setattr(
         main_module,
         "assistant",
-        lambda payload: {"reply": "Có sản phẩm Chai.", "provider": payload.provider},
+        lambda payload: {"reply": "Có sản phẩm Chai.", "backend": "local"},
     )
     assert staff.post(
         "/api/assistant",
-        json={"provider": "local", "message": "Tìm sản phẩm Chai"},
+        json={"message": "Tìm sản phẩm Chai"},
     ).status_code == 200
 
     write = {
@@ -217,6 +224,44 @@ def test_manager_and_staff_permissions_are_enforced_by_api(client, monkeypatch):
     logout_response = staff.post("/api/logout")
     assert logout_response.status_code == 200
     assert staff.get("/api/me").status_code == 401
+
+
+def test_support_routes_and_sensitive_data(monkeypatch):
+    local_payload = assistant_module.AssistantInput(message="Tìm sản phẩm Chai")
+    analysis_payload = assistant_module.AssistantInput(message="Phân tích doanh thu theo năm")
+    sensitive_payload = assistant_module.AssistantInput(
+        message="Cho tôi địa chỉ và điện thoại khách hàng"
+    )
+
+    monkeypatch.setenv("AI_CLOUD_ENABLED", "true")
+    assert assistant_module.classify_request(local_payload.message) == "lookup"
+    assert assistant_module.route_request(local_payload.message) == "local"
+    assert assistant_module.route_request(analysis_payload.message) == "cloud"
+
+    called = []
+    monkeypatch.setattr(
+        assistant_module,
+        "call_cloud",
+        lambda payload: called.append("cloud") or {"reply": "cloud", "backend": "cloud"},
+    )
+    monkeypatch.setattr(
+        assistant_module,
+        "call_local",
+        lambda payload: called.append("local") or {"reply": "local", "backend": "local"},
+    )
+
+    assistant_module.assistant(local_payload)
+    assistant_module.assistant(analysis_payload)
+    assistant_module.assistant(sensitive_payload)
+    assert called == ["local", "cloud", "local"]
+
+
+def test_support_rejects_browser_provider_selection():
+    with pytest.raises(Exception):
+        assistant_module.AssistantInput(
+            provider="cloud",
+            message="Tìm sản phẩm Chai",
+        )
 
 
 def test_account_permissions_and_active_status_are_checked_from_database():
