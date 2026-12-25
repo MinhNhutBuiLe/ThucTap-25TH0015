@@ -1,4 +1,0 @@
-database: Việt hoá từ bộ dữ lieu northwind-Database link https://github.com/studentda30/Northwind-Database
-
-cài đặt Ollama, owen2.5: https://ollama.com/download/
-Lấy API Key Germini
